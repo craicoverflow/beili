@@ -6,5 +6,5 @@ package static
 
 import "embed"
 
-//go:embed app.css htmx.min.js
+//go:embed app.css htmx.min.js manifest.webmanifest icon-192.png icon-512.png apple-touch-icon.png
 var FS embed.FS

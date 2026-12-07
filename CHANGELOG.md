@@ -1,6 +1,11 @@
 # Béilí Changelog
 
-## v1.14.x (current)
+## v1.15.x (current)
+
+### v1.15.0
+- Added: Béilí can be installed as an app on iOS and Android (Add to Home Screen / Install app), opening full-screen with its own icon
+
+## v1.14.x
 
 ### v1.14.1
 - Added: recipe cards now show a "Version N" badge when a recipe has been revised, so an original and its AI-revised fork with the same name can be told apart

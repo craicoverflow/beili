@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"mime"
 	"net/http"
 	"os"
 	"strings"
@@ -133,6 +134,7 @@ func main() {
 
 	// Vendored static assets (Tailwind build + htmx), embedded at compile time —
 	// never fetched from a CDN at runtime.
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(static.FS))))
 
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
