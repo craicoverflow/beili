@@ -87,9 +87,10 @@ func main() {
 	}
 }
 
-// newHandler routes /mcp to the MCP server and everything else to the web app.
+// newHandler routes /mcp and its OAuth metadata to the MCP server and everything
+// else to the web app.
 //
-// /mcp is matched before the app router, not registered on it, so the app's
+// They are matched before the app router, not registered on it, so the app's
 // ingress, CSRF and method-override middleware never see MCP requests. The app
 // router is not mounted under another chi router because that would fix the
 // route path and method before those middleware rewrite them.
@@ -106,12 +107,17 @@ func newHandler(
 	app := newAppRouter(cfg, mealStore, planStore, shoppingExtrasStore, proposalStore, aiProvider, reviser, ogClient)
 	mcpHandler := logWithoutQuery(middleware.Recoverer(mcpserver.NewHandler(cfg, mealStore, proposalStore)))
 
+	metadataHandler := logWithoutQuery(mcpserver.NewResourceMetadataHandler(cfg))
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/mcp" {
+		switch r.URL.Path {
+		case "/mcp":
 			mcpHandler.ServeHTTP(w, r)
-			return
+		case mcpserver.ResourceMetadataPath:
+			metadataHandler.ServeHTTP(w, r)
+		default:
+			app.ServeHTTP(w, r)
 		}
-		app.ServeHTTP(w, r)
 	})
 }
 

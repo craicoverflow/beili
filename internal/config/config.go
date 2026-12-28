@@ -37,6 +37,11 @@ type Config struct {
 	BaseServings         int    // serving size all recipes are normalised to on save
 	MCPToken             string // bearer token for /mcp; empty disables the endpoint. Never log it.
 	PublicURL            string // external base URL without a trailing slash, for links sent to MCP clients
+	// MCP OAuth: when all three are set (plus PublicURL and MCPToken), /mcp also
+	// accepts access tokens issued by this authorization server.
+	MCPOAuthIssuer       string // issuer URL without a trailing slash
+	MCPOAuthClientID     string
+	MCPOAuthClientSecret string // never log it
 }
 
 // Load reads configuration from environment variables, applying defaults based
@@ -144,6 +149,14 @@ func Load() Config {
 		BaseServings:         baseServings,
 		MCPToken:             mcpToken,
 		PublicURL:            strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
+		MCPOAuthIssuer:       strings.TrimRight(os.Getenv("MCP_OAUTH_ISSUER"), "/"),
+		MCPOAuthClientID:     os.Getenv("MCP_OAUTH_CLIENT_ID"),
+		MCPOAuthClientSecret: os.Getenv("MCP_OAUTH_CLIENT_SECRET"),
+	}
+
+	if !cfg.MCPOAuthEnabled() && (cfg.MCPOAuthIssuer != "" || cfg.MCPOAuthClientID != "" || cfg.MCPOAuthClientSecret != "") {
+		slog.Error("MCP OAuth is only partly configured and stays disabled",
+			"needs", "MCP_TOKEN, PUBLIC_URL, MCP_OAUTH_ISSUER, MCP_OAUTH_CLIENT_ID, MCP_OAUTH_CLIENT_SECRET")
 	}
 
 	slog.Info("config loaded",
@@ -158,9 +171,23 @@ func Load() Config {
 		"gemini_model", cfg.GeminiModel,
 		"base_servings", cfg.BaseServings,
 		"mcp_enabled", cfg.MCPToken != "",
+		"mcp_oauth", cfg.MCPOAuthEnabled(),
 	)
 
 	return cfg
+}
+
+// MCPOAuthEnabled reports whether /mcp accepts OAuth access tokens. MCPToken is
+// required too, because it is the switch for the whole endpoint.
+func (c Config) MCPOAuthEnabled() bool {
+	return c.MCPToken != "" && c.PublicURL != "" &&
+		c.MCPOAuthIssuer != "" && c.MCPOAuthClientID != "" && c.MCPOAuthClientSecret != ""
+}
+
+// MCPResourceURL is the OAuth resource identifier of the MCP endpoint. It must
+// equal the URL users enter in their MCP client.
+func (c Config) MCPResourceURL() string {
+	return c.PublicURL + "/mcp"
 }
 
 // OurGroceriesConfigured reports whether all OurGroceries credentials and a

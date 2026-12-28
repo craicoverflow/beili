@@ -57,7 +57,10 @@ Open http://localhost:8080 — redirects to `/meals`.
 | `SUPERVISOR_TOKEN` | _(unset)_ | Set by HA; enables HA mode (port 8099, JSON logs) |
 | `INGRESS_PATH` | _(unset)_ | URL prefix injected by HA ingress proxy |
 | `MCP_TOKEN` | _(unset)_ | Bearer token that enables `/mcp`. At least 32 characters; generate one with `openssl rand -hex 32`. Unset or shorter, and `/mcp` returns 404 |
-| `PUBLIC_URL` | _(unset)_ | Public base URL (e.g. `https://beili.example.com`), used for the review links returned by `propose_edit` and `propose_import` |
+| `PUBLIC_URL` | _(unset)_ | Public base URL (e.g. `https://beili.example.com`), used for the review links returned by `propose_edit` and `propose_import`, and required for OAuth sign-in |
+| `MCP_OAUTH_ISSUER` | _(unset)_ | Issuer URL of the OAuth server that signs users in to `/mcp` (e.g. `https://auth.example.com`) |
+| `MCP_OAUTH_CLIENT_ID` | _(unset)_ | OAuth client registered there for Béilí |
+| `MCP_OAUTH_CLIENT_SECRET` | _(unset)_ | That client's secret, in plain text. Sign-in is on only when all three `MCP_OAUTH_*` variables, `MCP_TOKEN` and `PUBLIC_URL` are set |
 
 ### Make targets
 
@@ -123,10 +126,60 @@ location = /mcp {
 
 Keep it as `location = /mcp`, so that no other path skips the login.
 
+For OAuth sign-in, the discovery document must skip the login too:
+
+```nginx
+location = /.well-known/oauth-protected-resource {
+    auth_request off;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_pass $forward_scheme://$server:$port/.well-known/oauth-protected-resource;
+}
+```
+
+### OAuth sign-in (Authelia)
+
+Béilí can also accept access tokens from an OAuth server, which it checks by
+token introspection. `MCP_TOKEN` keeps working alongside. In Authelia (4.39),
+register a client like this:
+
+```yaml
+- client_id: 'beili-mcp'
+  client_name: 'Béilí MCP (Claude)'
+  client_secret: '<hash from: authelia crypto hash generate pbkdf2>'
+  public: false
+  authorization_policy: 'two_factor'
+  require_pkce: true
+  pkce_challenge_method: 'S256'
+  # Béilí only accepts tokens issued for this URL.
+  audience: ['https://<your Béilí address>/mcp']
+  requested_audience_mode: 'implicit'
+  redirect_uris:
+    - 'https://claude.ai/api/mcp/auth_callback'
+    - 'https://claude.com/api/mcp/auth_callback'
+  scopes: ['openid', 'profile', 'email', 'offline_access']
+  response_types: ['code']
+  grant_types: ['authorization_code', 'refresh_token']
+  token_endpoint_auth_method: 'client_secret_post' # what Claude sends
+  introspection_endpoint_auth_method: 'client_secret_basic' # what Béilí sends
+```
+
+Then set the `MCP_OAUTH_*` variables and restart Béilí. A revoked token can keep
+working for up to a minute, because accepted tokens are cached that long.
+
 ### Connect Claude
 
-Add a custom connector with the URL `https://<your Béilí address>/mcp` and a
-request header named `authorization` with the value `Bearer <token>`.
+Claude connects from Anthropic's servers, so `/mcp` and the OAuth server must
+both be reachable from the public internet. An address that only works on your
+LAN or VPN fails with "No response from this URL".
+
+Add a custom connector with the URL `https://<your Béilí address>/mcp`, then
+either:
+
+- **OAuth:** enter the client ID (`beili-mcp`) and client secret in the
+  connector's advanced OAuth settings, and sign in when asked.
+- **Token:** add a request header named `authorization` with the value
+  `Bearer <token>`.
 
 To check the endpoint from a terminal (with `MCP_TOKEN` set in your shell):
 

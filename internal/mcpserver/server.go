@@ -11,8 +11,9 @@ import (
 	"github.com/craicoverflow/beili/internal/version"
 )
 
-// NewHandler returns the MCP endpoint, protected by cfg.MCPToken. It responds
-// 404 to everything when no token is configured.
+// NewHandler returns the MCP endpoint, protected by cfg.MCPToken and, when
+// configured, by OAuth access tokens. It responds 404 to everything when no
+// MCPToken is configured.
 func NewHandler(cfg config.Config, mealStore *store.MealStore, proposalStore *store.ProposalStore) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: "beili", Version: version.Version}, nil)
 	addReadTools(server, mealStore)
@@ -24,5 +25,8 @@ func NewHandler(cfg config.Config, mealStore *store.MealStore, proposalStore *st
 		func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true},
 	)
-	return RequireBearerToken(cfg.MCPToken, handler)
+	if !cfg.MCPOAuthEnabled() {
+		return RequireBearerToken(cfg.MCPToken, "", nil, handler)
+	}
+	return RequireBearerToken(cfg.MCPToken, cfg.PublicURL+ResourceMetadataPath, newIntrospector(cfg).valid, handler)
 }

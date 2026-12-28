@@ -92,7 +92,7 @@ func TestRequireBearerToken(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ran := false
-			h := mcpserver.RequireBearerToken(testToken, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			h := mcpserver.RequireBearerToken(testToken, "", nil, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 				ran = true
 			}))
 			r := toolsListRequest(tt.target)

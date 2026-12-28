@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"log"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -148,6 +150,54 @@ func TestIngressPath_HonouredInHA(t *testing.T) {
 	}
 	if w := serve(h, get("/meals")); w.Code != http.StatusUnauthorized {
 		t.Errorf("/meals without a user: got %d, want 401", w.Code)
+	}
+}
+
+func TestMCP_OAuthDiscovery(t *testing.T) {
+	cfg := config.Config{
+		MCPToken:             testToken,
+		PublicURL:            "https://beili.example.com",
+		MCPOAuthIssuer:       "https://auth.example.com",
+		MCPOAuthClientID:     "beili-mcp",
+		MCPOAuthClientSecret: "secret",
+		IsHA:                 true, // app routes need a user in HA mode; this one must not
+	}
+	const path = "/.well-known/oauth-protected-resource"
+	h := newTestHandler(t, cfg)
+
+	w := serve(h, get(path))
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("got %d %q, want 200 application/json", w.Code, w.Header().Get("Content-Type"))
+	}
+	var got struct {
+		Resource             string   `json:"resource"`
+		AuthorizationServers []string `json:"authorization_servers"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode %q: %v", w.Body, err)
+	}
+	if got.Resource != "https://beili.example.com/mcp" ||
+		!slices.Equal(got.AuthorizationServers, []string{"https://auth.example.com"}) {
+		t.Errorf("unexpected metadata: %s", w.Body)
+	}
+
+	if w := serve(h, httptest.NewRequest(http.MethodPost, path, nil)); w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST: got %d, want 405", w.Code)
+	}
+
+	want := `Bearer resource_metadata="https://beili.example.com` + path + `"`
+	if got := serve(h, get("/mcp")).Header().Get("WWW-Authenticate"); got != want {
+		t.Errorf("WWW-Authenticate: got %q, want %q", got, want)
+	}
+
+	// Partly configured OAuth must not be advertised.
+	cfg.MCPOAuthClientSecret = ""
+	h = newTestHandler(t, cfg)
+	if w := serve(h, get(path)); w.Code != http.StatusNotFound {
+		t.Errorf("without a client secret: got %d, want 404", w.Code)
+	}
+	if got := serve(h, get("/mcp")).Header().Get("WWW-Authenticate"); got != "Bearer" {
+		t.Errorf("without a client secret: WWW-Authenticate %q, want Bearer", got)
 	}
 }
 

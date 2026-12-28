@@ -1,13 +1,18 @@
 # Béilí Changelog
 
-## Unreleased
+## v1.17.x (current)
+
+### v1.17.1
+- Added: Claude can sign in to `/mcp` with OAuth (for example through Authelia) as well as with `MCP_TOKEN`; see the README for the new `MCP_OAUTH_*` settings
+
+### v1.17.0
 - Added: an MCP server at `/mcp` so Claude can search and read recipes and suggest edits or new ones (enabled by setting `MCP_TOKEN`; see the README)
 - Added: a Pending queue for those suggestions; nothing changes until you approve it
 - Added: review a suggested edit as a diff, then update the recipe or save it as a new version
 - Added: review a suggested import in the normal recipe form before saving it
 - Fixed: searches containing punctuation no longer fail
 
-## v1.15.x (current)
+## v1.15.x
 
 ### v1.15.0
 - Added: Béilí can be installed as an app on iOS and Android (Add to Home Screen / Install app), opening full-screen with its own icon
