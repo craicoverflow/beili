@@ -73,6 +73,18 @@ make clean              # remove bin/ and generated *_templ.go files
 
 ---
 
+## Import bookmarklet
+
+Create a browser bookmark (any browser) with this as the URL. Click it on any
+recipe page and Béilí opens in a new tab and auto-runs the import:
+
+```text
+javascript:window.open('https://beili.phelanenda.com/meals/new?import_url='+encodeURIComponent(location.href))
+```
+
+It only passes the page URL, so auth is your normal login session. Swap the
+host if you run Béilí elsewhere.
+
 ## Home Assistant installation
 
 1. In HA, go to **Settings → Add-ons → Add-on Store → ⋮ → Repositories**.

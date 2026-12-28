@@ -96,6 +96,16 @@ templ Form(meal *models.Meal, sources []models.Source, basePath string, errs map
 
 				<!-- Scrape preview area (populated via HTMX when URL is entered) -->
 				<div id="scrape-preview" class="mb-6"></div>
+				<!-- ?import_url=… (used by the browser extension) pre-fills and triggers the import -->
+				<script>
+					window.addEventListener('load', function () {
+						var u = new URLSearchParams(location.search).get('import_url');
+						var el = document.getElementById('import_url');
+						if (!u || !el || el.value) return;
+						el.value = u;
+						el.dispatchEvent(new Event('blur'));
+					});
+				</script>
 			}
 
 			<!-- Name -->
