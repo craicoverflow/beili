@@ -97,7 +97,8 @@ templ FeedbackSection(d FeedbackData, basePath string) {
 	</section>
 }
 
-templ changeList(title string, changes []revision.Change) {
+// ChangeList shows what a revision or proposal would change in one list.
+templ ChangeList(title string, changes []revision.Change) {
 	if len(changes) > 0 {
 		<section>
 			<h3 class="text-sm font-semibold text-ui-text mb-2">{ title }</h3>
@@ -142,8 +143,8 @@ templ RevisePage(d ReviseData, basePath string) {
 			if len(d.IngredientChanges) == 0 && len(d.InstructionChanges) == 0 {
 				<p class="text-sm text-ui-muted">The AI suggested no changes to this recipe.</p>
 			}
-			@changeList("Ingredients", d.IngredientChanges)
-			@changeList("Instructions", d.InstructionChanges)
+			@ChangeList("Ingredients", d.IngredientChanges)
+			@ChangeList("Instructions", d.InstructionChanges)
 			<form
 				method="post"
 				action={ templ.SafeURL(basePath + "/meals/" + d.Meal.ID + "/fork") }

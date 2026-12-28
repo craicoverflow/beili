@@ -254,6 +254,9 @@ func newAppRouter(
 	// Pending proposals (count must be before /proposals/{id})
 	r.Get("/proposals", proposalsHandler.HandleList)
 	r.Get("/proposals/count", proposalsHandler.HandleCount)
+	r.Get("/proposals/{id}", proposalsHandler.HandleReview)
+	r.Post("/proposals/{id}/update", proposalsHandler.HandleUpdate)
+	r.Post("/proposals/{id}/fork", proposalsHandler.HandleFork)
 	r.Post("/proposals/{id}/discard", proposalsHandler.HandleDiscard)
 
 	// Meal plan calendar

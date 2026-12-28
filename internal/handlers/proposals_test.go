@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +42,9 @@ func newProposalFixture(t *testing.T) *proposalFixture {
 	r.Get("/proposals", h.HandleList)
 	r.Get("/proposals/count", h.HandleCount)
 	r.Post("/proposals/{id}/discard", h.HandleDiscard)
+	r.Get("/proposals/{id}", h.HandleReview)
+	r.Post("/proposals/{id}/update", h.HandleUpdate)
+	r.Post("/proposals/{id}/fork", h.HandleFork)
 	f.router = r
 	return f
 }
@@ -207,5 +212,289 @@ func TestProposalsNav(t *testing.T) {
 		if !strings.Contains(desktop, want) {
 			t.Errorf("nav script lacks %q", want)
 		}
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// fullMeal is a recipe with everything an update must keep.
+func (f *proposalFixture) fullMeal(t *testing.T) *models.Meal {
+	t.Helper()
+	ctx := context.Background()
+	m := &models.Meal{
+		Name:         "Curry",
+		Description:  "Old description",
+		MealTypes:    models.MealTypes{models.MealTypeDinner},
+		PrepTime:     ptr(10),
+		Servings:     ptr(5),
+		Ingredients:  models.StringList{"500 g chicken thighs", "1 onion, cut into 8 wedges", "60 ml soy sauce"},
+		Instructions: models.StringList{"Fry.", "Simmer."},
+		ImageURL:     "https://example.com/curry.jpg",
+	}
+	sources := []models.Source{{Type: models.SourceTypeURL, Title: "Blog", URL: "https://example.com/curry"}}
+	if err := f.meals.Create(ctx, m, sources); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.meals.AddFeedback(ctx, m.ID, "too salty"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.meals.LogCooked(ctx, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.meals.UpsertUserRating(ctx, m.ID, "u1", 4); err != nil {
+		t.Fatal(err)
+	}
+	entry := &models.MealPlanEntry{Date: "2026-03-02", MealType: models.MealTypeDinner, MealID: &m.ID}
+	if err := store.NewPlanStore(f.db).SetEntry(ctx, entry); err != nil {
+		t.Fatal(err)
+	}
+	return f.load(t, m.ID)
+}
+
+func (f *proposalFixture) load(t *testing.T, id string) *models.Meal {
+	t.Helper()
+	m, err := f.meals.GetByID(context.Background(), id, "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func (f *proposalFixture) propose(t *testing.T, m *models.Meal, summary string, payload models.EditProposalPayload) *models.Proposal {
+	t.Helper()
+	return f.add(t, &models.Proposal{
+		Kind: models.ProposalKindEdit, MealID: &m.ID, BaseUpdatedAt: ptr(m.UpdatedAt), Summary: summary,
+	}, payload, day(1))
+}
+
+func (f *proposalFixture) approve(id, action string, seen time.Time) *httptest.ResponseRecorder {
+	form := url.Values{"base_updated_at": {seen.UTC().Format(time.RFC3339Nano)}}
+	return post(f.router, "/proposals/"+id+"/"+action, form)
+}
+
+func (f *proposalFixture) mealCount(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := f.db.QueryRow(`SELECT COUNT(*) FROM meals`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// touch changes a recipe behind a proposal's back.
+func (f *proposalFixture) touch(t *testing.T, id, name string) {
+	t.Helper()
+	m := f.load(t, id)
+	m.Name = name
+	if err := f.meals.Update(context.Background(), m, m.Sources); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantAll(t *testing.T, body string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q: %s", want, body)
+		}
+	}
+}
+
+const (
+	staleOnLoadText   = "changed after this suggestion was made"
+	staleOnSubmitText = "Nothing was saved"
+	reorderText       = "order changed"
+)
+
+func TestEditProposalReview(t *testing.T) {
+	f := newProposalFixture(t)
+	m := f.fullMeal(t)
+	p := f.propose(t, m, "Less salt <script>summary</script>", models.EditProposalPayload{
+		Name:         ptr("Curry <script>name</script>"),
+		Description:  ptr(""),
+		Category:     ptr(models.CategoryBaking),
+		MealTypes:    &models.MealTypes{models.MealTypeLunch},
+		Cuisine:      ptr("Thai"),
+		CookTime:     ptr(25),
+		Servings:     ptr(4),
+		Notes:        ptr("Use less <script>notes</script>"),
+		Clear:        []string{"prep_time"},
+		Ingredients:  &models.StringList{"500 g chicken thighs", "1 onion, cut into 8 wedges", "40 ml soy sauce <script>i</script>"},
+		Instructions: &models.StringList{"Fry.", "Simmer 20 minutes."},
+	})
+
+	w := f.do(http.MethodGet, "/proposals/"+p.ID, false)
+	body := w.Body.String()
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, body)
+	}
+	wantAll(t, body, "<html", "Less salt &lt;script&gt;",
+		"Curry &lt;script&gt;", "Old description", "(cleared)", "(none)", "baking", "Lunch", "Thai", "25 min", "10 min",
+		"Use less &lt;script&gt;", "60 ml soy sauce", "40 ml soy sauce &lt;script&gt;", "Simmer 20 minutes.",
+		"Ingredients", "Instructions", "Update recipe", "Save as new version", "Discard",
+		`action="/base/proposals/`+p.ID+`/update"`,
+		`formaction="/base/proposals/`+p.ID+`/fork"`,
+		`action="/base/proposals/`+p.ID+`/discard"`,
+		`value="`+m.UpdatedAt.UTC().Format(time.RFC3339Nano)+`"`)
+	if strings.Contains(body, "<script>summary") || strings.Contains(body, "<script>name") ||
+		strings.Contains(body, "<script>notes") || strings.Contains(body, "<script>i<") {
+		t.Errorf("unescaped script tag: %s", body)
+	}
+	if strings.Index(body, "Less salt") > strings.Index(body, "60 ml soy sauce") {
+		t.Error("summary is not above the diff")
+	}
+	for _, absent := range []string{staleOnLoadText, staleOnSubmitText, reorderText} {
+		if strings.Contains(body, absent) {
+			t.Errorf("unexpected %q", absent)
+		}
+	}
+
+	if w := f.do(http.MethodGet, "/proposals/no-such-proposal", false); w.Code != http.StatusNotFound {
+		t.Errorf("missing proposal: status %d", w.Code)
+	}
+}
+
+func TestEditProposalReorderOnly(t *testing.T) {
+	f := newProposalFixture(t)
+	m := f.fullMeal(t)
+	reordered := models.StringList{"60 ml soy sauce", "500 g chicken thighs", "1 onion, cut into 8 wedges"}
+	p := f.propose(t, m, "Reorder", models.EditProposalPayload{Ingredients: &reordered})
+
+	body := f.do(http.MethodGet, "/proposals/"+p.ID, false).Body.String()
+	wantAll(t, body, reorderText)
+	rest := body
+	for _, line := range reordered {
+		i := strings.Index(rest, line)
+		if i < 0 {
+			t.Fatalf("new order not shown, missing %q: %s", line, body)
+		}
+		rest = rest[i+len(line):]
+	}
+}
+
+func TestEditProposalUpdate(t *testing.T) {
+	f := newProposalFixture(t)
+	before := f.fullMeal(t)
+	lines := models.StringList{"400 g tofu", "1 onion, cut into 8 wedges"}
+	p := f.propose(t, before, "Veggie", models.EditProposalPayload{Ingredients: &lines})
+
+	for i, wantLocation := range []string{"/base/meals/" + before.ID, "/base/proposals"} {
+		w := f.approve(p.ID, "update", before.UpdatedAt)
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != wantLocation {
+			t.Fatalf("post %d: status %d, location %q", i, w.Code, w.Header().Get("Location"))
+		}
+	}
+
+	after := f.load(t, before.ID)
+	if !slices.Equal(after.Ingredients, lines) {
+		t.Errorf("ingredients %q", after.Ingredients)
+	}
+	if after.ImageURL != before.ImageURL || after.UserRating != 4 || after.LastCooked == nil ||
+		len(after.Sources) != 1 || after.Sources[0].ID != before.Sources[0].ID {
+		t.Errorf("lost data: %+v", after)
+	}
+	if notes, err := f.meals.ListFeedback(context.Background(), before.ID); err != nil || len(notes) != 1 {
+		t.Errorf("feedback: %v %v", notes, err)
+	}
+	var planned int
+	if err := f.db.QueryRow(`SELECT COUNT(*) FROM meal_plan WHERE meal_id = ?`, before.ID).Scan(&planned); err != nil || planned != 1 {
+		t.Errorf("plan entries: %d %v", planned, err)
+	}
+	if n := f.mealCount(t); n != 1 {
+		t.Errorf("%d meals", n)
+	}
+}
+
+func TestEditProposalFork(t *testing.T) {
+	f := newProposalFixture(t)
+	parent := f.fullMeal(t)
+	p := f.propose(t, parent, "Rename", models.EditProposalPayload{Name: ptr("Green curry")})
+
+	w := f.approve(p.ID, "fork", parent.UpdatedAt)
+	forkID, ok := strings.CutPrefix(w.Header().Get("Location"), "/base/meals/")
+	if w.Code != http.StatusSeeOther || !ok || forkID == parent.ID {
+		t.Fatalf("status %d, location %q", w.Code, w.Header().Get("Location"))
+	}
+	if w := f.approve(p.ID, "fork", parent.UpdatedAt); w.Header().Get("Location") != "/base/proposals" {
+		t.Errorf("double post: status %d, location %q", w.Code, w.Header().Get("Location"))
+	}
+
+	fork := f.load(t, forkID)
+	if fork.Name != "Green curry" || fork.ParentMealID == nil || *fork.ParentMealID != parent.ID || len(fork.Sources) != 1 {
+		t.Errorf("fork: %+v", fork)
+	}
+	after := f.load(t, parent.ID)
+	if after.Name != parent.Name || !after.UpdatedAt.Equal(parent.UpdatedAt) {
+		t.Errorf("parent changed: %+v", after)
+	}
+	if n := f.mealCount(t); n != 2 {
+		t.Errorf("%d meals", n)
+	}
+}
+
+func TestEditProposalStale(t *testing.T) {
+	for _, action := range []string{"update", "fork"} {
+		t.Run(action, func(t *testing.T) {
+			f := newProposalFixture(t)
+			m := f.fullMeal(t)
+			p := f.propose(t, m, "Rename", models.EditProposalPayload{Name: ptr("Green curry")})
+
+			// The page was opened before the recipe changed.
+			f.touch(t, m.ID, "Red curry")
+			w := f.approve(p.ID, action, m.UpdatedAt)
+			body := w.Body.String()
+			if w.Code != http.StatusConflict {
+				t.Fatalf("status %d: %s", w.Code, body)
+			}
+			current := f.load(t, m.ID)
+			wantAll(t, body, staleOnSubmitText, "Red curry", "Green curry",
+				`value="`+current.UpdatedAt.UTC().Format(time.RFC3339Nano)+`"`)
+			if current.Name != "Red curry" || f.mealCount(t) != 1 {
+				t.Errorf("something was saved: %+v", current)
+			}
+
+			load := f.do(http.MethodGet, "/proposals/"+p.ID, false).Body.String()
+			wantAll(t, load, staleOnLoadText, "Red curry")
+
+			if w := f.do(http.MethodPost, "/proposals/"+p.ID+"/discard", false); w.Code != http.StatusSeeOther {
+				t.Errorf("discard: status %d", w.Code)
+			}
+			if _, err := f.proposals.GetByID(context.Background(), p.ID); !errors.Is(err, store.ErrProposalNotFound) {
+				t.Errorf("proposal still there: %v", err)
+			}
+		})
+	}
+}
+
+func TestEditProposalDeletedRecipe(t *testing.T) {
+	f := newProposalFixture(t)
+	m := f.fullMeal(t)
+	p := f.propose(t, m, "Rename", models.EditProposalPayload{Name: ptr("Green curry")})
+	if err := f.meals.Delete(context.Background(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, w := range map[string]*httptest.ResponseRecorder{
+		"load":   f.do(http.MethodGet, "/proposals/"+p.ID, false),
+		"update": f.approve(p.ID, "update", m.UpdatedAt),
+		"fork":   f.approve(p.ID, "fork", m.UpdatedAt),
+	} {
+		body := w.Body.String()
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: status %d: %s", name, w.Code, body)
+		}
+		wantAll(t, body, "recipe has been deleted", `action="/base/proposals/`+p.ID+`/discard"`)
+		if strings.Contains(body, "Update recipe") || strings.Contains(body, "Save as new version") {
+			t.Errorf("%s: offers more than discard: %s", name, body)
+		}
+	}
+}
+
+func TestEditProposalBadTimestamp(t *testing.T) {
+	f := newProposalFixture(t)
+	m := f.fullMeal(t)
+	p := f.propose(t, m, "Rename", models.EditProposalPayload{Name: ptr("Green curry")})
+	if w := post(f.router, "/proposals/"+p.ID+"/update", url.Values{}); w.Code != http.StatusBadRequest {
+		t.Errorf("status %d", w.Code)
 	}
 }

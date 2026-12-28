@@ -6,7 +6,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
+	"github.com/a-h/templ"
 	"github.com/go-chi/chi/v5"
 
 	"github.com/craicoverflow/beili/internal/auth"
@@ -108,4 +110,104 @@ func (h *ProposalsHandler) HandleDiscard(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	http.Redirect(w, r, h.cfg.BasePath+"/proposals", http.StatusSeeOther)
+}
+
+// HandleReview shows what a proposal would change, for approval.
+// GET /proposals/{id}
+func (h *ProposalsHandler) HandleReview(w http.ResponseWriter, r *http.Request) {
+	h.review(w, r, chi.URLParam(r, "id"), false)
+}
+
+// review renders the review page against the recipe as it is now.
+// staleOnSubmit re-renders it after an approval hit a changed recipe.
+func (h *ProposalsHandler) review(w http.ResponseWriter, r *http.Request, id string, staleOnSubmit bool) {
+	p, err := h.proposalStore.GetByID(r.Context(), id)
+	if errors.Is(err, store.ErrProposalNotFound) {
+		respondNotFound(w, r, h.cfg.BasePath)
+		return
+	}
+	if err != nil {
+		respondError(w, r, http.StatusInternalServerError, "failed to load proposal", "id", id, "err", err)
+		return
+	}
+	if p.Kind != models.ProposalKindEdit {
+		respondError(w, r, http.StatusNotImplemented, "reviewing imports isn't available yet")
+		return
+	}
+
+	var meal *models.Meal
+	if p.MealID != nil {
+		meal, err = h.mealStore.GetByID(r.Context(), *p.MealID, "")
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			respondError(w, r, http.StatusInternalServerError, "failed to load recipe", "id", id, "err", err)
+			return
+		}
+	}
+	if meal == nil {
+		h.renderReview(w, r, http.StatusOK, proposals.DeletedRecipe(p.ID, h.cfg.BasePath))
+		return
+	}
+
+	payload, err := p.EditPayload()
+	if err != nil {
+		respondError(w, r, http.StatusInternalServerError, "failed to read proposal", "id", id, "err", err)
+		return
+	}
+	data := proposals.NewEditData(*p, *meal, *payload)
+	status := http.StatusOK
+	if staleOnSubmit {
+		data.StaleOnSubmit, status = true, http.StatusConflict
+	}
+	h.renderReview(w, r, status, proposals.EditReview(data, h.cfg.BasePath))
+}
+
+func (h *ProposalsHandler) renderReview(w http.ResponseWriter, r *http.Request, status int, page templ.Component) {
+	if r.Header.Get("HX-Request") != "true" {
+		page = layout.Base("Review suggestion", h.cfg.BasePath, auth.UserFromContext(r.Context()), h.cfg.ShoppingList, page)
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if err := page.Render(r.Context(), w); err != nil {
+		slog.Error("render proposal review", "err", err)
+	}
+}
+
+// HandleUpdate applies an edit proposal to its recipe.
+// POST /proposals/{id}/update
+func (h *ProposalsHandler) HandleUpdate(w http.ResponseWriter, r *http.Request) {
+	h.approveEdit(w, r, h.proposalStore.ApproveEditUpdate)
+}
+
+// HandleFork saves an edit proposal as a new version of its recipe.
+// POST /proposals/{id}/fork
+func (h *ProposalsHandler) HandleFork(w http.ResponseWriter, r *http.Request) {
+	h.approveEdit(w, r, h.proposalStore.ApproveEditFork)
+}
+
+func (h *ProposalsHandler) approveEdit(w http.ResponseWriter, r *http.Request,
+	approve func(context.Context, string, time.Time) (*models.Meal, error),
+) {
+	id := chi.URLParam(r, "id")
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	// The recipe as the reviewer saw it, so a later change is never overwritten.
+	seen, err := time.Parse(time.RFC3339Nano, r.FormValue("base_updated_at"))
+	if err != nil {
+		respondError(w, r, http.StatusBadRequest, "bad request")
+		return
+	}
+
+	meal, err := approve(r.Context(), id, seen)
+	switch {
+	case errors.Is(err, store.ErrProposalNotFound):
+		// Already approved or discarded: a double tap, say.
+		http.Redirect(w, r, h.cfg.BasePath+"/proposals", http.StatusSeeOther)
+	case errors.Is(err, store.ErrStaleProposal):
+		h.review(w, r, id, true)
+	case errors.Is(err, store.ErrMealNotFound):
+		h.review(w, r, id, false)
+	case err != nil:
+		respondError(w, r, http.StatusInternalServerError, "failed to save recipe", "id", id, "err", err)
+	default:
+		http.Redirect(w, r, h.cfg.BasePath+"/meals/"+meal.ID, http.StatusSeeOther)
+	}
 }
