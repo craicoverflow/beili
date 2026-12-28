@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,6 +46,7 @@ func newProposalFixture(t *testing.T) *proposalFixture {
 	r.Get("/proposals/{id}", h.HandleReview)
 	r.Post("/proposals/{id}/update", h.HandleUpdate)
 	r.Post("/proposals/{id}/fork", h.HandleFork)
+	r.Post("/proposals/{id}/import", h.HandleImport)
 	f.router = r
 	return f
 }
@@ -496,5 +498,142 @@ func TestEditProposalBadTimestamp(t *testing.T) {
 	p := f.propose(t, m, "Rename", models.EditProposalPayload{Name: ptr("Green curry")})
 	if w := post(f.router, "/proposals/"+p.ID+"/update", url.Values{}); w.Code != http.StatusBadRequest {
 		t.Errorf("status %d", w.Code)
+	}
+}
+
+func (f *proposalFixture) proposeImport(t *testing.T) *models.Proposal {
+	t.Helper()
+	return f.add(t, &models.Proposal{Kind: models.ProposalKindImport}, models.ImportProposalPayload{
+		Name: "Soup", Category: models.CategoryMain, Servings: ptr(5),
+		Ingredients: []string{"1 l stock"}, Instructions: []string{"Boil."},
+		Sources: models.ProposalSources{{Type: models.SourceTypeOther, URL: "https://example.com/soup"}},
+	}, day(1))
+}
+
+// importForm is what the browser would post after the owner's edits.
+func importForm() url.Values {
+	return url.Values{
+		"name": {"Better soup"}, "category": {"main"}, "servings": {"8"}, "meal_types": {"lunch"},
+		"ingredients": {"2 l stock"}, "instructions": {"Boil.", "Serve."},
+		"source_type_0": {"other"}, "source_url_0": {"https://example.com/soup"},
+	}
+}
+
+func (f *proposalFixture) pending(t *testing.T) int {
+	t.Helper()
+	n, err := f.proposals.Count(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestImportProposalReview(t *testing.T) {
+	f := newProposalFixture(t)
+	p := f.proposeImport(t)
+	w := f.do(http.MethodGet, "/proposals/"+p.ID, false)
+	body := w.Body.String()
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, body)
+	}
+	wantAll(t, body, "<html", `action="/base/proposals/`+p.ID+`/import"`, `action="/base/proposals/`+p.ID+`/discard"`,
+		`value="Soup"`, `value="5"`, `value="1 l stock"`, "Boil.", `value="https://example.com/soup"`)
+	if strings.Contains(body, "Import from URL") {
+		t.Error("offers Import from URL")
+	}
+}
+
+func TestImportProposalSave(t *testing.T) {
+	f := newProposalFixture(t)
+	p := f.proposeImport(t)
+
+	w := post(f.router, "/proposals/"+p.ID+"/import", importForm())
+	id, ok := strings.CutPrefix(w.Header().Get("Location"), "/base/meals/")
+	if w.Code != http.StatusSeeOther || !ok {
+		t.Fatalf("status %d, location %q: %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	m := f.load(t, id)
+	if m.Name != "Better soup" || m.Servings == nil || *m.Servings != 8 || len(m.Instructions) != 2 ||
+		!slices.Equal(m.Ingredients, models.StringList{"2 l stock"}) ||
+		len(m.Sources) != 1 || m.Sources[0].URL != "https://example.com/soup" {
+		t.Errorf("saved %+v", m)
+	}
+	if f.pending(t) != 0 {
+		t.Error("proposal still pending")
+	}
+
+	w = post(f.router, "/proposals/"+p.ID+"/import", importForm())
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/base/proposals" {
+		t.Errorf("second post: status %d, location %q", w.Code, w.Header().Get("Location"))
+	}
+	if n := f.mealCount(t); n != 1 {
+		t.Errorf("%d meals", n)
+	}
+}
+
+func TestImportProposalSimultaneousPosts(t *testing.T) {
+	f := newProposalFixture(t)
+	p := f.proposeImport(t)
+
+	responses := make([]*httptest.ResponseRecorder, 6)
+	var wg sync.WaitGroup
+	for i := range responses {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			responses[i] = post(f.router, "/proposals/"+p.ID+"/import", importForm())
+		}()
+	}
+	wg.Wait()
+
+	for _, w := range responses {
+		if w.Code != http.StatusSeeOther {
+			t.Errorf("status %d: %s", w.Code, w.Body)
+		}
+	}
+	if n := f.mealCount(t); n != 1 {
+		t.Errorf("%d meals", n)
+	}
+}
+
+func TestImportProposalRejected(t *testing.T) {
+	f := newProposalFixture(t)
+	existing := f.fullMeal(t) // has source https://example.com/curry
+	p := f.proposeImport(t)
+
+	noName, badServings, duplicate := importForm(), importForm(), importForm()
+	noName.Set("name", "")
+	badServings.Set("servings", "0")
+	duplicate.Set("source_url_0", "https://example.com/curry")
+
+	for name, tc := range map[string]struct {
+		form url.Values
+		want []string
+	}{
+		"no name":   {noName, []string{"Name is required", `value="2 l stock"`}},
+		"servings":  {badServings, []string{"Must be a positive number", `value="Better soup"`}},
+		"duplicate": {duplicate, []string{"already been imported", "/base/meals/" + existing.ID, `value="Better soup"`, `value="8"`}},
+	} {
+		w := post(f.router, "/proposals/"+p.ID+"/import", tc.form)
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: status %d", name, w.Code)
+		}
+		wantAll(t, w.Body.String(), append(tc.want, `action="/base/proposals/`+p.ID+`/import"`,
+			`action="/base/proposals/`+p.ID+`/discard"`)...)
+	}
+	if f.pending(t) != 1 || f.mealCount(t) != 1 {
+		t.Errorf("pending %d, meals %d", f.pending(t), f.mealCount(t))
+	}
+}
+
+func TestImportProposalWrongKind(t *testing.T) {
+	f := newProposalFixture(t)
+	m := f.fullMeal(t)
+	p := f.propose(t, m, "Rename", models.EditProposalPayload{Name: ptr("x")})
+	if w := post(f.router, "/proposals/"+p.ID+"/import", importForm()); w.Code != http.StatusNotFound {
+		t.Errorf("status %d", w.Code)
+	}
+	if f.pending(t) != 1 || f.mealCount(t) != 1 {
+		t.Errorf("something changed")
 	}
 }

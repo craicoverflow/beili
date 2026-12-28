@@ -16,6 +16,7 @@ import (
 	"github.com/craicoverflow/beili/internal/models"
 	"github.com/craicoverflow/beili/internal/store"
 	"github.com/craicoverflow/beili/internal/templates/layout"
+	"github.com/craicoverflow/beili/internal/templates/meals"
 	"github.com/craicoverflow/beili/internal/templates/proposals"
 )
 
@@ -130,8 +131,14 @@ func (h *ProposalsHandler) review(w http.ResponseWriter, r *http.Request, id str
 		respondError(w, r, http.StatusInternalServerError, "failed to load proposal", "id", id, "err", err)
 		return
 	}
-	if p.Kind != models.ProposalKindEdit {
-		respondError(w, r, http.StatusNotImplemented, "reviewing imports isn't available yet")
+	if p.Kind == models.ProposalKindImport {
+		payload, err := p.ImportPayload()
+		if err != nil {
+			respondError(w, r, http.StatusInternalServerError, "failed to read proposal", "id", id, "err", err)
+			return
+		}
+		meal, sources := importedMeal(*payload)
+		h.renderImport(w, r, http.StatusOK, p.ID, &meal, sources, nil)
 		return
 	}
 
@@ -210,4 +217,97 @@ func (h *ProposalsHandler) approveEdit(w http.ResponseWriter, r *http.Request,
 	default:
 		http.Redirect(w, r, h.cfg.BasePath+"/meals/"+meal.ID, http.StatusSeeOther)
 	}
+}
+
+func importedMeal(p models.ImportProposalPayload) (models.Meal, []models.Source) {
+	return models.Meal{
+		Name:         p.Name,
+		Description:  p.Description,
+		Category:     p.Category,
+		MealTypes:    p.MealTypes,
+		Cuisine:      p.Cuisine,
+		PrepTime:     p.PrepTime,
+		CookTime:     p.CookTime,
+		Servings:     p.Servings,
+		Ingredients:  p.Ingredients,
+		Instructions: p.Instructions,
+		ImageURL:     p.ImageURL,
+		Notes:        p.Notes,
+	}, p.Sources
+}
+
+func (h *ProposalsHandler) renderImport(w http.ResponseWriter, r *http.Request, status int,
+	id string, meal *models.Meal, sources []models.Source, errs map[string]string,
+) {
+	base := h.cfg.BasePath + "/proposals/" + id
+	h.renderReview(w, r, status,
+		meals.ImportProposalForm(meal, sources, base+"/import", base+"/discard", h.cfg.BasePath, errs))
+}
+
+// HandleImport saves an import proposal as the owner left it in the form.
+// POST /proposals/{id}/import
+func (h *ProposalsHandler) HandleImport(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	if err := r.ParseForm(); err != nil {
+		respondError(w, r, http.StatusBadRequest, "bad request")
+		return
+	}
+	p, ok := h.pendingImport(w, r, id)
+	if !ok {
+		return
+	}
+
+	meal, sources, errs := parseMealForm(r)
+	if len(errs) > 0 {
+		h.renderImport(w, r, http.StatusUnprocessableEntity, p.ID, &meal, sources, errs)
+		return
+	}
+	for _, src := range sources {
+		if src.URL == "" {
+			continue
+		}
+		existing, err := h.mealStore.GetBySourceURL(r.Context(), src.URL)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			respondError(w, r, http.StatusInternalServerError, "failed to check for duplicates", "id", id, "err", err)
+			return
+		}
+		if existing != nil {
+			// The match may be this proposal, just saved by a double tap.
+			if _, ok := h.pendingImport(w, r, id); !ok {
+				return
+			}
+			errs["duplicate_url"] = existing.ID
+			h.renderImport(w, r, http.StatusUnprocessableEntity, p.ID, &meal, sources, errs)
+			return
+		}
+	}
+
+	err := h.proposalStore.ApproveImport(r.Context(), id, &meal, sources)
+	switch {
+	case errors.Is(err, store.ErrProposalNotFound):
+		http.Redirect(w, r, h.cfg.BasePath+"/proposals", http.StatusSeeOther)
+	case err != nil:
+		respondError(w, r, http.StatusInternalServerError, "failed to save recipe", "id", id, "err", err)
+	default:
+		http.Redirect(w, r, h.cfg.BasePath+"/meals/"+meal.ID, http.StatusSeeOther)
+	}
+}
+
+// pendingImport loads an import proposal, writing the response itself and
+// returning false when there is none to act on. One that has gone was already
+// approved or discarded, so that goes back to the list.
+func (h *ProposalsHandler) pendingImport(w http.ResponseWriter, r *http.Request, id string) (*models.Proposal, bool) {
+	p, err := h.proposalStore.GetByID(r.Context(), id)
+	switch {
+	case errors.Is(err, store.ErrProposalNotFound):
+		http.Redirect(w, r, h.cfg.BasePath+"/proposals", http.StatusSeeOther)
+	case err != nil:
+		respondError(w, r, http.StatusInternalServerError, "failed to load proposal", "id", id, "err", err)
+	case p.Kind != models.ProposalKindImport:
+		respondNotFound(w, r, h.cfg.BasePath)
+	default:
+		return p, true
+	}
+	return nil, false
 }
