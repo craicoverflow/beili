@@ -1,6 +1,7 @@
 package ingredient
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/craicoverflow/beili/internal/scaling"
@@ -53,6 +54,84 @@ func TestCanonicalScales(t *testing.T) {
 		got := scaling.ScaleIngredient(Canonical(tt.in), tt.ratio)
 		if got != tt.want {
 			t.Errorf("scale(%q, %v) = %q, want %q", Canonical(tt.in), tt.ratio, got, tt.want)
+		}
+	}
+}
+
+func TestValidate_Accepts(t *testing.T) {
+	tests := []struct {
+		in   Parsed
+		want string
+	}{
+		{Parsed{240, "g", "cherry tomatoes", "halved"}, "240 g cherry tomatoes, halved"},
+		{Parsed{2, "tbsp", "olive oil", ""}, "30 ml olive oil"},
+		{Parsed{500, "Grams", "flour", ""}, "500 g flour"},
+		{Parsed{2, "teaspoons", "salt", ""}, "10 ml salt"},
+		{Parsed{2, "litres", "stock", ""}, "2 l stock"},
+		{Parsed{1, "clove", "garlic", ""}, "1 clove garlic"},
+		{Parsed{2, "cloves", "garlic", ""}, "2 cloves garlic"},
+		{Parsed{1, " tin ", "tomatoes", ""}, "1 tin tomatoes"},
+		{Parsed{1, "bunch", "basil", ""}, "1 bunch basil"},
+		{Parsed{3, "", "carrots", ""}, "3 carrots"},
+		{Parsed{0, "", "salt", "to taste"}, "Salt, to taste"},
+		{Parsed{0.1, "g", "saffron", ""}, "0.1 g saffron"},
+	}
+	for _, tt := range tests {
+		if err := Validate(tt.in); err != nil {
+			t.Errorf("Validate(%+v): %v", tt.in, err)
+		}
+		if got := Canonical(tt.in); got != tt.want {
+			t.Errorf("Canonical(%+v) = %q; want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestValidate_Rejects(t *testing.T) {
+	type rejected struct {
+		in   Parsed
+		want []string // substrings the message must contain
+	}
+	tests := []rejected{
+		{Parsed{1, "g", "flour", "cut into 2 pieces"}, []string{"flour", "prep", "number"}},
+		{Parsed{1, "g", "flour", "use ½"}, []string{"flour", "prep", "number"}},
+		{Parsed{1, "g", "  ", ""}, []string{"name"}},
+		{Parsed{0, "", "2 eggs", ""}, []string{"2 eggs", "qty"}},
+		{Parsed{0, "", "½ lemon", ""}, []string{"½ lemon", "qty"}},
+		{Parsed{-1, "g", "flour", ""}, []string{"flour", "negative"}},
+		{Parsed{0, "g", "flour", ""}, []string{"flour", "no quantity"}},
+		{Parsed{0.05, "g", "saffron", ""}, []string{"saffron", "0.1"}},
+		{Parsed{0.05, "ml", "vanilla", ""}, []string{"vanilla", "0.1"}},
+	}
+	for _, unit := range []string{"cup", "cups", "oz", "ounce", "lb", "pound", "pint", "fl oz", "floz", "mg", "dash", "slug"} {
+		tests = append(tests, rejected{Parsed{1, unit, "milk", ""}, []string{"milk", unit, "g, kg, ml"}})
+	}
+	for _, tt := range tests {
+		err := Validate(tt.in)
+		if err == nil {
+			t.Errorf("Validate(%+v): want error", tt.in)
+			continue
+		}
+		for _, sub := range tt.want {
+			if !strings.Contains(err.Error(), sub) {
+				t.Errorf("Validate(%+v) = %q; want it to mention %q", tt.in, err, sub)
+			}
+		}
+	}
+}
+
+func TestIsAcceptedUnit(t *testing.T) {
+	accepted := []string{"", " ", "G", " kg ", "millilitres", "milliliter", "cl", "dl", "liters", "tsp", "tablespoons"}
+	for s, p := range countUnits {
+		accepted = append(accepted, s, p)
+	}
+	for _, u := range accepted {
+		if !IsAcceptedUnit(u) {
+			t.Errorf("IsAcceptedUnit(%q) = false", u)
+		}
+	}
+	for _, u := range []string{"cup", "Cups", "oz", "ounces", "lb", "lbs", "pounds", "pints", "fl oz", "mg", "dash"} {
+		if IsAcceptedUnit(u) {
+			t.Errorf("IsAcceptedUnit(%q) = true", u)
 		}
 	}
 }

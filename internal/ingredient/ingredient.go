@@ -12,9 +12,12 @@
 package ingredient
 
 import (
+	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/craicoverflow/beili/internal/scaling"
 )
@@ -56,6 +59,62 @@ var countUnits = map[string]string{
 	"stick": "sticks", "sprig": "sprigs", "stalk": "stalks", "rasher": "rashers", "fillet": "fillets",
 }
 
+// acceptedMetricUnits are the toMetric units a caller supplying structured
+// ingredients may use. Imperial ones are left out because their conversion is
+// only approximate, and mg because it rounds to nothing useful.
+var acceptedMetricUnits = map[string]bool{
+	"g": true, "gram": true, "grams": true,
+	"kg": true, "kilogram": true, "kilograms": true,
+	"ml": true, "millilitre": true, "millilitres": true, "milliliter": true, "milliliters": true,
+	"cl": true, "dl": true,
+	"l": true, "litre": true, "litres": true, "liter": true, "liters": true,
+	"tsp": true, "teaspoon": true, "teaspoons": true,
+	"tbsp": true, "tablespoon": true, "tablespoons": true,
+}
+
+// numerals are the characters that make text read as containing an amount.
+const numerals = "0123456789¼½¾⅓⅔⅛⅜⅝⅞"
+
+// minMetric is the smallest g or ml amount Canonical can write without
+// rounding it up.
+const minMetric = 0.1
+
+// IsAcceptedUnit reports whether unit is metric, a count unit or empty.
+func IsAcceptedUnit(unit string) bool {
+	u := strings.ToLower(strings.TrimSpace(unit))
+	return u == "" || acceptedMetricUnits[u] || countSingular(u) != ""
+}
+
+// Validate reports why p cannot be stored faithfully. Canonical silently
+// converts, drops or rounds such input, so callers that must not change what
+// they were given check here first.
+func Validate(p Parsed) error {
+	name := strings.TrimSpace(p.Name)
+	if name == "" {
+		return errors.New("ingredient has no name: give each ingredient a name")
+	}
+	if first, _ := utf8.DecodeRuneInString(name); strings.ContainsRune(numerals, first) {
+		return fmt.Errorf("ingredient %q: name starts with a number: put the amount in qty and unit", name)
+	}
+	if strings.ContainsAny(strings.TrimSpace(p.Prep), numerals) {
+		return fmt.Errorf("ingredient %q: prep %q contains a number and would be dropped: put amounts in qty and unit, and describe the preparation in words", name, p.Prep)
+	}
+	if p.Qty < 0 {
+		return fmt.Errorf("ingredient %q: qty is negative: use 0 for no amount", name)
+	}
+	unit := strings.ToLower(strings.TrimSpace(p.Unit))
+	if unit != "" && p.Qty == 0 {
+		return fmt.Errorf("ingredient %q: unit %q has no quantity: set qty or remove the unit", name, p.Unit)
+	}
+	if !IsAcceptedUnit(unit) {
+		return fmt.Errorf("ingredient %q: unit %q is not accepted: convert to metric and use g, kg, ml, cl, dl, l, tsp, tbsp, a count unit such as clove or tin, or no unit", name, p.Unit)
+	}
+	if p.Qty > 0 && acceptedMetricUnits[unit] && p.Qty*toMetric[unit].factor < minMetric {
+		return fmt.Errorf("ingredient %q: %v %s is under 0.1 g / 0.1 ml and would be rounded up: use at least 0.1, or give no amount", name, p.Qty, unit)
+	}
+	return nil
+}
+
 func countPlural(u string) string {
 	for s, p := range countUnits {
 		if u == s || u == p {
@@ -80,7 +139,7 @@ func Canonical(p Parsed) string {
 	prep := strings.TrimSpace(p.Prep)
 	// A number in the note would be scaled independently of the real amount
 	// (or be left stale), so notes with digits are dropped.
-	if strings.ContainsAny(prep, "0123456789¼½¾⅓⅔⅛⅜⅝⅞") {
+	if strings.ContainsAny(prep, numerals) {
 		prep = ""
 	}
 	if name == "" {
