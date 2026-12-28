@@ -300,6 +300,41 @@ func TestMealStore_Search_NeverErrors(t *testing.T) {
 	}
 }
 
+func TestMealStore_SingleMealLookups_SetVersion(t *testing.T) {
+	s := store.NewMealStore(openTestDB(t))
+	ctx := context.Background()
+
+	// Separate categories let Random pick each meal deterministically.
+	original := &models.Meal{Name: "Stew", Category: models.CategoryMain}
+	if err := s.Create(ctx, original, nil); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	fork := &models.Meal{Name: "Stew v2", Category: models.CategoryBaking}
+	if err := s.CreateFork(ctx, original.ID, fork, nil); err != nil {
+		t.Fatalf("CreateFork: %v", err)
+	}
+
+	for _, tt := range []struct {
+		meal *models.Meal
+		want int
+	}{{original, 1}, {fork, 2}} {
+		got, err := s.GetByID(ctx, tt.meal.ID, "")
+		if err != nil {
+			t.Fatalf("GetByID %q: %v", tt.meal.Name, err)
+		}
+		if got.Version != tt.want {
+			t.Errorf("GetByID %q: Version = %d, want %d", tt.meal.Name, got.Version, tt.want)
+		}
+		got, err = s.Random(ctx, store.ListFilters{Category: string(tt.meal.Category)})
+		if err != nil {
+			t.Fatalf("Random %q: %v", tt.meal.Name, err)
+		}
+		if got.ID != tt.meal.ID || got.Version != tt.want {
+			t.Errorf("Random: got %q version %d, want %q version %d", got.Name, got.Version, tt.meal.Name, tt.want)
+		}
+	}
+}
+
 func TestMealStore_Update_ReplacesAllSources(t *testing.T) {
 	db := openTestDB(t)
 	s := store.NewMealStore(db)

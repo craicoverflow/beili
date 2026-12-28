@@ -203,6 +203,7 @@ func (s *MealStore) Random(ctx context.Context, f ListFilters) (*models.Meal, er
 		return nil, err
 	}
 	meal.ParentMealID, meal.ParentName, meal.ForkCount = meals[0].ParentMealID, meals[0].ParentName, meals[0].ForkCount
+	meal.Version = meals[0].Version
 	meal.Sources = meals[0].Sources
 	meal.LastCooked = meals[0].LastCooked
 	meal.AverageRating = meals[0].AverageRating
@@ -239,6 +240,7 @@ func (s *MealStore) GetByID(ctx context.Context, id string, userID string) (*mod
 		return nil, err
 	}
 	meal.ParentMealID, meal.ParentName, meal.ForkCount = meals[0].ParentMealID, meals[0].ParentName, meals[0].ForkCount
+	meal.Version = meals[0].Version
 	meal.Sources = meals[0].Sources
 	meal.LastCooked = meals[0].LastCooked
 	meal.AverageRating = meals[0].AverageRating
