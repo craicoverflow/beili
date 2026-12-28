@@ -102,7 +102,7 @@ func newHandler(
 	ogClient *ourgroceries.Client,
 ) http.Handler {
 	app := newAppRouter(cfg, mealStore, planStore, shoppingExtrasStore, aiProvider, reviser, ogClient)
-	mcpHandler := logWithoutQuery(middleware.Recoverer(mcpserver.NewHandler(cfg)))
+	mcpHandler := logWithoutQuery(middleware.Recoverer(mcpserver.NewHandler(cfg, mealStore)))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/mcp" {
