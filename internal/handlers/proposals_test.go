@@ -16,6 +16,7 @@ import (
 	appdb "github.com/craicoverflow/beili/internal/db"
 	"github.com/craicoverflow/beili/internal/models"
 	"github.com/craicoverflow/beili/internal/store"
+	"github.com/craicoverflow/beili/internal/templates/layout"
 )
 
 type proposalFixture struct {
@@ -184,5 +185,27 @@ func TestProposalsDiscard(t *testing.T) {
 	}
 	if after.Name != before.Name || !after.UpdatedAt.Equal(before.UpdatedAt) {
 		t.Errorf("recipe changed: %+v", after)
+	}
+}
+
+func TestProposalsNav(t *testing.T) {
+	var b strings.Builder
+	if err := layout.Nav("/base", nil, false).Render(context.Background(), &b); err != nil {
+		t.Fatal(err)
+	}
+	drawer, desktop, ok := strings.Cut(b.String(), "<nav ")
+	if !ok {
+		t.Fatal("no desktop nav")
+	}
+	loader := `hx-get="/base/proposals/count" hx-trigger="load, proposals-refresh from:body"`
+	for name, part := range map[string]string{"mobile drawer": drawer, "desktop nav": desktop} {
+		if !strings.Contains(part, loader) {
+			t.Errorf("%s lacks the count loader", name)
+		}
+	}
+	for _, want := range []string{"visibilitychange", "document.visibilityState === 'visible'", "'proposals-refresh'", "section === 'proposals'"} {
+		if !strings.Contains(desktop, want) {
+			t.Errorf("nav script lacks %q", want)
+		}
 	}
 }

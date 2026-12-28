@@ -79,6 +79,8 @@ templ Nav(basePath string, user *auth.User, shoppingList bool) {
 					Shopping List
 				</a>
 			}
+			<!-- Pending link: empty until something awaits review -->
+			<div hx-get={ basePath + "/proposals/count" } hx-trigger="load, proposals-refresh from:body" hx-swap="innerHTML"></div>
 		</div>
 		if user != nil {
 			<div class="px-4 py-3 border-t border-ui-border-strong flex items-center gap-2.5">
@@ -168,6 +170,8 @@ templ Nav(basePath string, user *auth.User, shoppingList bool) {
 					Shopping List
 				</a>
 			}
+			<!-- Pending link: empty until something awaits review -->
+			<div hx-get={ basePath + "/proposals/count" } hx-trigger="load, proposals-refresh from:body" hx-swap="innerHTML"></div>
 		</div>
 
 		<script>
@@ -178,7 +182,8 @@ templ Nav(basePath string, user *auth.User, shoppingList bool) {
 						var section = link.dataset.nav;
 						var active = (section === 'meals' && (path.includes('/meals') || path.includes('/search'))) ||
 						             (section === 'plan'  && path.includes('/plan')) ||
-						             (section === 'shopping' && path.includes('/shopping'));
+						             (section === 'shopping' && path.includes('/shopping')) ||
+						             (section === 'proposals' && path.includes('/proposals'));
 						if (active) {
 							link.classList.add('bg-surface-3', 'text-ui-text');
 							link.classList.remove('text-ui-subtext');
@@ -191,12 +196,20 @@ templ Nav(basePath string, user *auth.User, shoppingList bool) {
 				setActiveNav();
 				document.addEventListener('htmx:afterSettle', setActiveNav);
 
-				// Close mobile drawer on nav link click
-				document.querySelectorAll('#mobile-drawer .nav-link').forEach(function(el) {
-					el.addEventListener('click', function() {
-						var drawer = document.getElementById('mobile-drawer');
-						if (drawer) drawer.classList.add('hidden');
+				// Close mobile drawer on nav link click. Delegated, so it also covers
+				// links HTMX loads later.
+				var drawer = document.getElementById('mobile-drawer');
+				if (drawer) {
+					drawer.addEventListener('click', function(e) {
+						if (e.target.closest('.nav-link')) drawer.classList.add('hidden');
 					});
+				}
+
+				// Proposals arrive while the page is in the background.
+				document.addEventListener('visibilitychange', function() {
+					if (document.visibilityState === 'visible') {
+						htmx.trigger(document.body, 'proposals-refresh');
+					}
 				});
 			})();
 		</script>
