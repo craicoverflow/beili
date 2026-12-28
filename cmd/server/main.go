@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -17,6 +18,7 @@ import (
 	"github.com/craicoverflow/beili/internal/config"
 	"github.com/craicoverflow/beili/internal/db"
 	"github.com/craicoverflow/beili/internal/handlers"
+	"github.com/craicoverflow/beili/internal/mcpserver"
 	"github.com/craicoverflow/beili/internal/ourgroceries"
 	"github.com/craicoverflow/beili/internal/store"
 	"github.com/craicoverflow/beili/static"
@@ -67,17 +69,83 @@ func main() {
 		slog.Info("AI recipe revision enabled", "model", cfg.AnthropicReviseModel)
 	}
 
-	mealsHandler := handlers.NewMealsHandler(mealStore, cfg)
-	feedbackHandler := handlers.NewFeedbackHandler(mealStore, reviser, cfg)
-	scrapeHandler := handlers.NewScrapeHandler(cfg, aiProvider)
-	searchHandler := handlers.NewSearchHandler(mealStore, cfg)
-	planHandler := handlers.NewPlanHandler(planStore, mealStore, cfg)
-
 	var ogClient *ourgroceries.Client
 	if cfg.OurGroceriesConfigured() {
 		ogClient = ourgroceries.New(cfg.OurGroceriesEmail, cfg.OurGroceriesPassword)
 		slog.Info("OurGroceries integration enabled", "list_id", cfg.OurGroceriesListID)
 	}
+
+	handler := newHandler(cfg, mealStore, planStore, shoppingExtrasStore, aiProvider, reviser, ogClient)
+
+	addr := fmt.Sprintf(":%d", cfg.Port)
+	slog.Info("server starting", "addr", addr)
+
+	if err := http.ListenAndServe(addr, handler); err != nil {
+		slog.Error("server error", "err", err)
+		os.Exit(1)
+	}
+}
+
+// newHandler routes /mcp to the MCP server and everything else to the web app.
+//
+// /mcp is matched before the app router, not registered on it, so the app's
+// ingress, CSRF and method-override middleware never see MCP requests. The app
+// router is not mounted under another chi router because that would fix the
+// route path and method before those middleware rewrite them.
+func newHandler(
+	cfg config.Config,
+	mealStore *store.MealStore,
+	planStore *store.PlanStore,
+	shoppingExtrasStore *store.ShoppingExtrasStore,
+	aiProvider ai.Provider,
+	reviser ai.Reviser,
+	ogClient *ourgroceries.Client,
+) http.Handler {
+	app := newAppRouter(cfg, mealStore, planStore, shoppingExtrasStore, aiProvider, reviser, ogClient)
+	mcpHandler := logWithoutQuery(middleware.Recoverer(mcpserver.NewHandler(cfg)))
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/mcp" {
+			mcpHandler.ServeHTTP(w, r)
+			return
+		}
+		app.ServeHTTP(w, r)
+	})
+}
+
+// logWithoutQuery logs requests without their query string. chi's logger prints
+// the full URI, which would record a token mistakenly sent as /mcp?token=….
+func logWithoutQuery(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		defer func() {
+			slog.Info("request",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", ww.Status(),
+				"duration", time.Since(start),
+			)
+		}()
+		next.ServeHTTP(ww, r)
+	})
+}
+
+// newAppRouter builds the web app: its middleware chain, pages and JSON API.
+func newAppRouter(
+	cfg config.Config,
+	mealStore *store.MealStore,
+	planStore *store.PlanStore,
+	shoppingExtrasStore *store.ShoppingExtrasStore,
+	aiProvider ai.Provider,
+	reviser ai.Reviser,
+	ogClient *ourgroceries.Client,
+) http.Handler {
+	mealsHandler := handlers.NewMealsHandler(mealStore, cfg)
+	feedbackHandler := handlers.NewFeedbackHandler(mealStore, reviser, cfg)
+	scrapeHandler := handlers.NewScrapeHandler(cfg, aiProvider)
+	searchHandler := handlers.NewSearchHandler(mealStore, cfg)
+	planHandler := handlers.NewPlanHandler(planStore, mealStore, cfg)
 
 	shoppingHandler := handlers.NewShoppingHandler(planStore, mealStore, shoppingExtrasStore, ogClient, cfg)
 	duplicateHandler := handlers.NewDuplicateHandler(mealStore, cfg)
@@ -92,10 +160,12 @@ func main() {
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Compress(5))
 
-	// HA ingress: pick up base path from proxy header on first request
+	// HA ingress: pick up base path from proxy header on first request. Only HA's
+	// proxy sets this header; elsewhere any client could, and would change the
+	// prefix for everyone.
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if cfg.BasePath == "" {
+			if cfg.IsHA && cfg.BasePath == "" {
 				if p := r.Header.Get("X-Ingress-Path"); p != "" {
 					cfg.BasePath = p
 				}
@@ -206,11 +276,5 @@ func main() {
 		handlers.RespondNotFound(w, r, cfg.BasePath)
 	})
 
-	addr := fmt.Sprintf(":%d", cfg.Port)
-	slog.Info("server starting", "addr", addr)
-
-	if err := http.ListenAndServe(addr, r); err != nil {
-		slog.Error("server error", "err", err)
-		os.Exit(1)
-	}
+	return r
 }
