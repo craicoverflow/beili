@@ -230,3 +230,314 @@ func TestProposal_SurvivesMealDelete(t *testing.T) {
 		t.Errorf("proposal after meal delete = %+v, %v", got, err)
 	}
 }
+
+// approvalFixture is a meal carrying every kind of attached record that an
+// in-place update must keep.
+type approvalFixture struct {
+	db        *sql.DB
+	meals     *store.MealStore
+	proposals *store.ProposalStore
+	meal      *models.Meal
+}
+
+func newApprovalFixture(t *testing.T) approvalFixture {
+	t.Helper()
+	db := openTestDB(t)
+	f := approvalFixture{db: db, meals: store.NewMealStore(db), proposals: store.NewProposalStore(db)}
+	ctx := context.Background()
+	m := &models.Meal{
+		Name:          "Curry",
+		Description:   "mild",
+		MealTypes:     models.MealTypes{models.MealTypeDinner},
+		Cuisine:       "Indian",
+		PrepTime:      intPtr(10),
+		CookTime:      intPtr(30),
+		Servings:      intPtr(2),
+		Ingredients:   models.StringList{"1 onion"},
+		ShoppingNames: models.StringList{"Onion"},
+		Instructions:  models.StringList{"Chop"},
+		ImageURL:      "https://example.com/c.jpg",
+		Notes:         "good",
+	}
+	src := []models.Source{{Type: models.SourceTypeURL, Title: "Site", URL: "https://example.com/c"}}
+	if err := f.meals.Create(ctx, m, src); err != nil {
+		t.Fatalf("Create meal: %v", err)
+	}
+	if err := f.meals.UpsertUserRating(ctx, m.ID, "u1", 4); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.meals.LogCooked(ctx, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.meals.AddFeedback(ctx, m.ID, "needs heat"); err != nil {
+		t.Fatal(err)
+	}
+	entry := &models.MealPlanEntry{Date: "2026-03-04", MealType: models.MealTypeDinner, MealID: &m.ID}
+	if err := store.NewPlanStore(db).SetEntry(ctx, entry); err != nil {
+		t.Fatal(err)
+	}
+	f.meal = f.get(t, m.ID)
+	return f
+}
+
+func (f approvalFixture) get(t *testing.T, id string) *models.Meal {
+	t.Helper()
+	m, err := f.meals.GetByID(context.Background(), id, "u1")
+	if err != nil {
+		t.Fatalf("GetByID: %v", err)
+	}
+	return m
+}
+
+func (f approvalFixture) proposeEdit(t *testing.T, payload models.EditProposalPayload) string {
+	t.Helper()
+	p := &models.Proposal{Kind: models.ProposalKindEdit, MealID: &f.meal.ID, BaseUpdatedAt: &f.meal.UpdatedAt}
+	if err := p.SetPayload(payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.proposals.Create(context.Background(), p); err != nil {
+		t.Fatalf("Create proposal: %v", err)
+	}
+	return p.ID
+}
+
+func (f approvalFixture) count(t *testing.T, table string) int {
+	t.Helper()
+	var n int
+	if err := f.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func (f approvalFixture) exec(t *testing.T, query string) {
+	t.Helper()
+	if _, err := f.db.Exec(query); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func strPtr(s string) *string { return &s }
+
+func TestProposalApprove_UpdateInPlace(t *testing.T) {
+	f := newApprovalFixture(t)
+	ctx := context.Background()
+	id := f.proposeEdit(t, models.EditProposalPayload{
+		Name:        strPtr("Hot curry"),
+		Notes:       strPtr(""),
+		Ingredients: &models.StringList{"2 onions", "chilli"},
+		Clear:       []string{"prep_time"},
+	})
+
+	returned, err := f.proposals.ApproveEditUpdate(ctx, id, f.meal.UpdatedAt)
+	if err != nil {
+		t.Fatalf("ApproveEditUpdate: %v", err)
+	}
+	got := f.get(t, f.meal.ID)
+	want := *f.meal
+	want.Name, want.Notes, want.PrepTime = "Hot curry", "", nil
+	want.Ingredients = models.StringList{"2 onions", "chilli"}
+	want.ShoppingNames = nil
+	want.UpdatedAt = got.UpdatedAt
+	if !reflect.DeepEqual(got, &want) {
+		t.Errorf("got  %+v\nwant %+v", got, &want)
+	}
+	if !got.UpdatedAt.After(f.meal.UpdatedAt) || !returned.UpdatedAt.Equal(got.UpdatedAt) || returned.Name != "Hot curry" {
+		t.Errorf("returned %+v, stored updated_at %v", returned, got.UpdatedAt)
+	}
+	if fb, err := f.meals.ListFeedback(ctx, f.meal.ID); err != nil || len(fb) != 1 {
+		t.Errorf("feedback = %v, %v", fb, err)
+	}
+	if n := f.count(t, "meal_plan WHERE meal_id IS NOT NULL"); n != 1 {
+		t.Errorf("plan entries = %d", n)
+	}
+	if n := f.count(t, "proposals"); n != 0 {
+		t.Errorf("proposals = %d", n)
+	}
+
+	if _, err := f.proposals.ApproveEditUpdate(ctx, id, got.UpdatedAt); !errors.Is(err, store.ErrProposalNotFound) {
+		t.Errorf("second approval: %v", err)
+	}
+	if again := f.get(t, f.meal.ID); !reflect.DeepEqual(again, got) {
+		t.Errorf("second approval changed the meal: %+v", again)
+	}
+}
+
+func TestProposalApprove_KeepsShoppingNames(t *testing.T) {
+	f := newApprovalFixture(t)
+	// The same ingredient list resubmitted is not a change.
+	id := f.proposeEdit(t, models.EditProposalPayload{
+		Description: strPtr("hotter"),
+		Ingredients: &models.StringList{"1 onion"},
+	})
+	if _, err := f.proposals.ApproveEditUpdate(context.Background(), id, f.meal.UpdatedAt); err != nil {
+		t.Fatalf("ApproveEditUpdate: %v", err)
+	}
+	if got := f.get(t, f.meal.ID); !reflect.DeepEqual(got.ShoppingNames, f.meal.ShoppingNames) {
+		t.Errorf("ShoppingNames = %v", got.ShoppingNames)
+	}
+}
+
+func TestProposalApprove_Fork(t *testing.T) {
+	f := newApprovalFixture(t)
+	ctx := context.Background()
+	id := f.proposeEdit(t, models.EditProposalPayload{Name: strPtr("Curry v2"), Ingredients: &models.StringList{"chilli"}})
+
+	fork, err := f.proposals.ApproveEditFork(ctx, id, f.meal.UpdatedAt)
+	if err != nil {
+		t.Fatalf("ApproveEditFork: %v", err)
+	}
+	got := f.get(t, fork.ID)
+	if fork.ID == f.meal.ID || got.ParentMealID == nil || *got.ParentMealID != f.meal.ID {
+		t.Fatalf("fork not linked: %+v", got)
+	}
+	if got.Name != "Curry v2" || got.Cuisine != "Indian" || got.ImageURL != f.meal.ImageURL || got.ShoppingNames != nil || got.RatingCount != 0 {
+		t.Errorf("fork = %+v", got)
+	}
+	if len(got.Sources) != 1 || got.Sources[0].URL != f.meal.Sources[0].URL || got.Sources[0].ID == f.meal.Sources[0].ID {
+		t.Errorf("sources = %+v", got.Sources)
+	}
+	parent := f.get(t, f.meal.ID)
+	want := *f.meal
+	want.ForkCount = 1
+	if !reflect.DeepEqual(parent, &want) {
+		t.Errorf("parent changed:\ngot  %+v\nwant %+v", parent, &want)
+	}
+
+	if _, err := f.proposals.ApproveEditFork(ctx, id, f.meal.UpdatedAt); !errors.Is(err, store.ErrProposalNotFound) {
+		t.Errorf("second approval: %v", err)
+	}
+	if n := f.count(t, "meals"); n != 2 {
+		t.Errorf("meals = %d, want 2", n)
+	}
+}
+
+func newImport(t *testing.T, s *store.ProposalStore) (string, *models.Meal, []models.Source) {
+	t.Helper()
+	p := newImportProposal("import")
+	if err := s.Create(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	return p.ID, &models.Meal{Name: "Pilau", Ingredients: models.StringList{"rice"}},
+		[]models.Source{{Type: models.SourceTypeBook, Title: "Book"}}
+}
+
+func TestProposalApprove_Import(t *testing.T) {
+	f := newApprovalFixture(t)
+	ctx := context.Background()
+	id, meal, sources := newImport(t, f.proposals)
+
+	// An import cannot be approved as an edit.
+	if _, err := f.proposals.ApproveEditUpdate(ctx, id, time.Now()); !errors.Is(err, store.ErrProposalNotFound) {
+		t.Errorf("edit approval of an import: %v", err)
+	}
+	if err := f.proposals.ApproveImport(ctx, id, meal, sources); err != nil {
+		t.Fatalf("ApproveImport: %v", err)
+	}
+	got := f.get(t, meal.ID)
+	if got.Name != "Pilau" || got.Category != models.CategoryMain || len(got.Sources) != 1 || got.Sources[0].Title != "Book" {
+		t.Errorf("got %+v", got)
+	}
+
+	again := &models.Meal{Name: "Pilau"}
+	if err := f.proposals.ApproveImport(ctx, id, again, nil); !errors.Is(err, store.ErrProposalNotFound) {
+		t.Errorf("second approval: %v", err)
+	}
+	if meals, pending := f.count(t, "meals"), f.count(t, "proposals"); meals != 2 || pending != 0 {
+		t.Errorf("meals = %d, proposals = %d", meals, pending)
+	}
+}
+
+func TestProposalApprove_StaleAndMissing(t *testing.T) {
+	ctx := context.Background()
+	approvals := map[string]func(*store.ProposalStore, string, time.Time) error{
+		"update": func(s *store.ProposalStore, id string, at time.Time) error {
+			_, err := s.ApproveEditUpdate(ctx, id, at)
+			return err
+		},
+		"fork": func(s *store.ProposalStore, id string, at time.Time) error {
+			_, err := s.ApproveEditFork(ctx, id, at)
+			return err
+		},
+	}
+	for name, approve := range approvals {
+		t.Run(name, func(t *testing.T) {
+			f := newApprovalFixture(t)
+			id := f.proposeEdit(t, models.EditProposalPayload{Name: strPtr("x")})
+
+			err := approve(f.proposals, id, f.meal.UpdatedAt.Add(-time.Nanosecond))
+			if !errors.Is(err, store.ErrStaleProposal) {
+				t.Errorf("stale: %v", err)
+			}
+			if got := f.get(t, f.meal.ID); !reflect.DeepEqual(got, f.meal) || f.count(t, "meals") != 1 {
+				t.Errorf("stale approval changed meals: %+v", got)
+			}
+			if _, err := f.proposals.GetByID(ctx, id); err != nil {
+				t.Errorf("proposal after stale: %v", err)
+			}
+
+			if err := f.meals.Delete(ctx, f.meal.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := approve(f.proposals, id, f.meal.UpdatedAt); !errors.Is(err, store.ErrMealNotFound) {
+				t.Errorf("missing meal: %v", err)
+			}
+			if _, err := f.proposals.GetByID(ctx, id); err != nil {
+				t.Errorf("proposal after missing meal: %v", err)
+			}
+		})
+	}
+}
+
+// A write that fails part way must leave no half-made meal and keep the
+// proposal for another try.
+func TestProposalApprove_Rollback(t *testing.T) {
+	f := newApprovalFixture(t)
+	ctx := context.Background()
+	edit := f.proposeEdit(t, models.EditProposalPayload{Name: strPtr("x")})
+	imp, meal, sources := newImport(t, f.proposals)
+	// Sources are inserted after the meal row, so this fails mid-transaction.
+	f.exec(t, `CREATE TRIGGER fail_source BEFORE INSERT ON sources BEGIN SELECT RAISE(ABORT, 'boom'); END`)
+	f.exec(t, `CREATE TRIGGER fail_update BEFORE UPDATE ON meals BEGIN SELECT RAISE(ABORT, 'boom'); END`)
+
+	if _, err := f.proposals.ApproveEditUpdate(ctx, edit, f.meal.UpdatedAt); err == nil {
+		t.Error("update: want error")
+	}
+	if _, err := f.proposals.ApproveEditFork(ctx, edit, f.meal.UpdatedAt); err == nil {
+		t.Error("fork: want error")
+	}
+	if err := f.proposals.ApproveImport(ctx, imp, meal, sources); err == nil {
+		t.Error("import: want error")
+	}
+	if err := f.meals.CreateFork(ctx, f.meal.ID, &models.Meal{Name: "y"}, sources); err == nil {
+		t.Error("CreateFork: want error")
+	}
+	if meals, pending := f.count(t, "meals"), f.count(t, "proposals"); meals != 1 || pending != 2 {
+		t.Errorf("meals = %d, proposals = %d; want 1 and 2", meals, pending)
+	}
+}
+
+func TestProposalApprove_Concurrent(t *testing.T) {
+	f := newApprovalFixture(t)
+	for round := 0; round < 20; round++ {
+		id, _, _ := newImport(t, f.proposals)
+		errs := make(chan error, 4)
+		for i := 0; i < cap(errs); i++ {
+			go func() {
+				errs <- f.proposals.ApproveImport(context.Background(), id, &models.Meal{Name: "Pilau"}, nil)
+			}()
+		}
+		approved := 0
+		for i := 0; i < cap(errs); i++ {
+			switch err := <-errs; {
+			case err == nil:
+				approved++
+			case !errors.Is(err, store.ErrProposalNotFound):
+				t.Errorf("round %d: %v", round, err)
+			}
+		}
+		if approved != 1 {
+			t.Fatalf("round %d: approved %d times", round, approved)
+		}
+	}
+}
