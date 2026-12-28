@@ -79,7 +79,14 @@ templ Detail(meal *models.Meal, basePath string, shoppingWebhook bool, isHA bool
 		<div class="mb-6">
 			<!-- Title row -->
 			<div class="flex items-start gap-4 mb-3">
-				<a href={ templ.SafeURL(basePath + "/meals") } class="mt-1 text-ui-muted hover:text-ui-subtext transition-colors shrink-0">
+				<a
+					href={ templ.SafeURL(basePath + "/meals") }
+					hx-get={ basePath + "/meals" }
+					hx-target="#main-content"
+					hx-swap="innerHTML"
+					hx-push-url="true"
+					class="mt-1 text-ui-muted hover:text-ui-subtext transition-colors shrink-0"
+				>
 					<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
 						<path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"/>
 					</svg>
@@ -158,6 +165,10 @@ templ Detail(meal *models.Meal, basePath string, shoppingWebhook bool, isHA bool
 				</button>
 				<a
 					href={ templ.SafeURL(basePath + "/meals/" + meal.ID + "/edit") }
+					hx-get={ basePath + "/meals/" + meal.ID + "/edit" }
+					hx-target="#main-content"
+					hx-swap="innerHTML"
+					hx-push-url="true"
 					class="inline-flex items-center gap-1.5 px-3 py-2 bg-surface-3 border border-ui-border text-ui-subtext hover:text-ui-text hover:border-ui-border-medium text-sm rounded-lg transition-colors"
 				>
 					<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -297,7 +308,14 @@ templ Detail(meal *models.Meal, basePath string, shoppingWebhook bool, isHA bool
 			} else {
 				<p class="text-sm text-ui-dim italic">
 					No ingredients yet —
-					<a href={ templ.SafeURL(basePath + "/meals/" + meal.ID + "/edit") } class="underline hover:text-ui-subtext transition-colors">add some</a>
+					<a
+						href={ templ.SafeURL(basePath + "/meals/" + meal.ID + "/edit") }
+						hx-get={ basePath + "/meals/" + meal.ID + "/edit" }
+						hx-target="#main-content"
+						hx-swap="innerHTML"
+						hx-push-url="true"
+						class="underline hover:text-ui-subtext transition-colors"
+					>add some</a>
 				</p>
 			}
 

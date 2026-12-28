@@ -29,6 +29,10 @@ templ shoppingViewToggle(basePath, active, weekISO string) {
 	<div class="inline-flex rounded-lg border border-ui-border bg-surface-2 p-0.5 no-print">
 		<a
 			href={ templ.SafeURL(basePath + "/shopping?week=" + weekISO) }
+			hx-get={ basePath + "/shopping?week=" + weekISO }
+			hx-target="#main-content"
+			hx-swap="innerHTML"
+			hx-push-url="true"
 			class={ "px-3 py-1.5 text-sm rounded-md transition-colors",
 				templ.KV("bg-accent text-white font-semibold", active == "planned"),
 				templ.KV("text-ui-subtext hover:text-ui-text", active != "planned") }
@@ -37,6 +41,10 @@ templ shoppingViewToggle(basePath, active, weekISO string) {
 		</a>
 		<a
 			href={ templ.SafeURL(basePath + "/shopping?view=list") }
+			hx-get={ basePath + "/shopping?view=list" }
+			hx-target="#main-content"
+			hx-swap="innerHTML"
+			hx-push-url="true"
 			class={ "px-3 py-1.5 text-sm rounded-md transition-colors",
 				templ.KV("bg-accent text-white font-semibold", active == "list"),
 				templ.KV("text-ui-subtext hover:text-ui-text", active != "list") }
@@ -61,6 +69,10 @@ templ LiveShoppingList(d LiveListData) {
 				@shoppingViewToggle(d.BasePath, "list", "")
 				<a
 					href={ templ.SafeURL(d.BasePath + "/shopping?view=list") }
+					hx-get={ d.BasePath + "/shopping?view=list" }
+					hx-target="#main-content"
+					hx-swap="innerHTML"
+					hx-push-url="true"
 					class="p-2 rounded-lg bg-surface-2 border border-ui-border text-ui-muted hover:text-ui-text hover:border-ui-border-medium transition-colors"
 					aria-label="Refresh list"
 				>

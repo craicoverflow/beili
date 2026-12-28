@@ -34,6 +34,10 @@ templ assignedCell(d DayCellData) {
 	<div class="group relative h-full bg-surface-2 border border-ui-border rounded-lg p-2 hover:border-ui-border-medium transition-colors">
 		<a
 			href={ templ.SafeURL(d.BasePath + "/meals/" + d.Entry.Meal.ID) }
+			hx-get={ d.BasePath + "/meals/" + d.Entry.Meal.ID }
+			hx-target="#main-content"
+			hx-swap="innerHTML"
+			hx-push-url="true"
 			class="block"
 		>
 			<p class="text-xs font-medium text-ui-text leading-snug line-clamp-2 group-hover:text-accent transition-colors">

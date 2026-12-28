@@ -31,6 +31,10 @@ templ List(items []Item, basePath string) {
 					<li>
 						<a
 							href={ templ.SafeURL(basePath + "/proposals/" + item.Proposal.ID) }
+							hx-get={ basePath + "/proposals/" + item.Proposal.ID }
+							hx-target="#main-content"
+							hx-swap="innerHTML"
+							hx-push-url="true"
 							class="block p-4 bg-surface-2 border border-ui-border-strong rounded-lg hover:bg-surface-3 transition-colors"
 						>
 							<div class="flex items-center justify-between gap-3">

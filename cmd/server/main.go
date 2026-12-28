@@ -216,6 +216,16 @@ func newAppRouter(
 	// never fetched from a CDN at runtime.
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(static.FS))))
+	r.Get("/sw.js", func(w http.ResponseWriter, r *http.Request) {
+		data, err := static.FS.ReadFile("sw.js")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(data)
+	})
 
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, cfg.BasePath+"/plan", http.StatusFound)

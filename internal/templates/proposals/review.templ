@@ -117,7 +117,14 @@ templ EditReview(d EditData, basePath string) {
 	<div class="max-w-3xl flex flex-col gap-4">
 		<div>
 			<h1 class="text-2xl font-bold text-ui-text">{ d.MealName }</h1>
-			<a href={ templ.SafeURL(basePath + "/meals/" + d.MealID) } class="text-sm text-accent hover:underline">View current recipe</a>
+			<a
+				href={ templ.SafeURL(basePath + "/meals/" + d.MealID) }
+				hx-get={ basePath + "/meals/" + d.MealID }
+				hx-target="#main-content"
+				hx-swap="innerHTML"
+				hx-push-url="true"
+				class="text-sm text-accent hover:underline"
+			>View current recipe</a>
 		</div>
 		if d.StaleOnSubmit {
 			<div class={ warningClass } role="alert">

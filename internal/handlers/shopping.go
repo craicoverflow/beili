@@ -79,6 +79,12 @@ func (h *ShoppingHandler) HandleList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := tmplplan.ShoppingList(data)
+	if r.Header.Get("HX-Request") == "true" {
+		if err := page.Render(r.Context(), w); err != nil {
+			slog.Error("render shopping list htmx", "err", err)
+		}
+		return
+	}
 	if err := layout.Base("Shopping List", h.cfg.BasePath, auth.UserFromContext(r.Context()), h.cfg.ShoppingList, page).Render(r.Context(), w); err != nil {
 		slog.Error("render shopping list", "err", err)
 	}
@@ -170,6 +176,12 @@ func (h *ShoppingHandler) renderLiveList(w http.ResponseWriter, r *http.Request)
 	}
 
 	page := tmplplan.LiveShoppingList(data)
+	if r.Header.Get("HX-Request") == "true" {
+		if err := page.Render(r.Context(), w); err != nil {
+			slog.Error("render live shopping list htmx", "err", err)
+		}
+		return
+	}
 	if err := layout.Base("Shopping List", h.cfg.BasePath, auth.UserFromContext(r.Context()), h.cfg.ShoppingList, page).Render(r.Context(), w); err != nil {
 		slog.Error("render live shopping list", "err", err)
 	}

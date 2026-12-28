@@ -137,6 +137,10 @@ templ RevisePage(d ReviseData, basePath string) {
 			<div class="bg-red-900 border border-red-700 text-red-100 px-4 py-3 rounded-lg text-sm">{ d.Error }</div>
 			<a
 				href={ templ.SafeURL(basePath + "/meals/" + d.Meal.ID) }
+				hx-get={ basePath + "/meals/" + d.Meal.ID }
+				hx-target="#main-content"
+				hx-swap="innerHTML"
+				hx-push-url="true"
 				class="text-sm text-accent hover:underline"
 			>Back to { d.Meal.Name } (your note was saved)</a>
 		} else {
@@ -173,6 +177,10 @@ templ RevisePage(d ReviseData, basePath string) {
 					</button>
 					<a
 						href={ templ.SafeURL(basePath + "/meals/" + d.Meal.ID) }
+						hx-get={ basePath + "/meals/" + d.Meal.ID }
+						hx-target="#main-content"
+						hx-swap="innerHTML"
+						hx-push-url="true"
 						class="text-sm text-ui-muted hover:text-ui-text"
 					>Discard</a>
 				</div>

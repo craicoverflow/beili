@@ -10,6 +10,10 @@ templ NotFoundContent(basePath string) {
 		</p>
 		<a
 			href={ templ.SafeURL(basePath + "/meals") }
+			hx-get={ basePath + "/meals" }
+			hx-target="#main-content"
+			hx-swap="innerHTML"
+			hx-push-url="true"
 			class="inline-flex items-center gap-2 px-4 py-2 bg-accent hover:bg-accent-hover text-white text-sm font-semibold rounded-lg transition-colors mt-2"
 		>
 			Back to meals
