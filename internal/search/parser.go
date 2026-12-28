@@ -5,117 +5,128 @@ import (
 	"unicode"
 )
 
-// ParseFTSQuery converts user input into a valid FTS5 boolean expression.
+// maxGroupDepth caps parenthesis nesting because SQLite rejects expressions
+// that overflow the FTS5 parser stack. No real search nests this deep.
+const maxGroupDepth = 16
+
+// ParseFTSQuery converts user input into a valid FTS5 boolean expression, or ""
+// when the input contains nothing searchable. FTS5 rejects an empty expression,
+// so callers must not pass "" to MATCH.
 //
 // Rules:
 //   - Whitespace-separated terms → implicit AND with prefix matching (chicken broccoli → chicken* AND broccoli*)
 //   - OR keyword → FTS5 OR (chicken OR beef → chicken* OR beef*)
 //   - Quoted phrases → exact match ("olive oil" → "olive oil")
-//   - Parentheses for grouping → passed through to FTS5
+//   - Parentheses for grouping → balanced, then passed through to FTS5
+//   - Other punctuation → word break, as in the FTS5 tokenizer (sweet-sour → sweet* AND sour*)
+//   - Operators with a missing operand are dropped (mac or → mac*)
 func ParseFTSQuery(q string) string {
-	q = strings.TrimSpace(q)
-	if q == "" {
-		return ""
+	// stack[0] is the whole expression; each open parenthesis pushes a group.
+	stack := []*group{{}}
+	ignoredParens := 0
+
+	closeGroup := func() {
+		inner := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if len(inner.parts) > 0 {
+			stack[len(stack)-1].addOperand("( " + inner.String() + " )")
+		}
 	}
 
-	tokens := tokenize(q)
-	if len(tokens) == 0 {
-		return ""
-	}
-
-	var out []string
-	prevWasTerm := false
-
-	for _, tok := range tokens {
+	for _, tok := range tokenize(q) {
+		cur := stack[len(stack)-1]
 		upper := strings.ToUpper(tok)
 		switch {
-		case upper == "OR":
-			out = append(out, "OR")
-			prevWasTerm = false
-		case upper == "AND":
-			out = append(out, "AND")
-			prevWasTerm = false
-		case tok == "(" || tok == ")":
-			out = append(out, tok)
-			prevWasTerm = tok == ")"
+		case upper == "OR" || upper == "AND":
+			cur.addOperator(upper)
+		case upper == "NOT":
+			// FTS5 keywords are case-sensitive, so lowercase is a plain word.
+			cur.addOperand("not*")
+		case tok == "(":
+			if len(stack) > maxGroupDepth {
+				ignoredParens++
+				continue
+			}
+			stack = append(stack, &group{})
+		case tok == ")":
+			if ignoredParens > 0 {
+				ignoredParens--
+			} else if len(stack) > 1 {
+				closeGroup()
+			}
 		case strings.HasPrefix(tok, `"`):
-			// Quoted phrase — sanitize inner content but keep as phrase
-			inner := strings.Trim(tok, `"`)
-			inner = sanitizeWord(inner)
-			if inner != "" {
-				if prevWasTerm {
-					out = append(out, "AND")
-				}
-				out = append(out, `"`+inner+`"`)
-				prevWasTerm = true
-			}
+			cur.addOperand(tok)
 		default:
-			word := sanitizeWord(tok)
-			if word != "" {
-				if prevWasTerm {
-					out = append(out, "AND")
-				}
-				out = append(out, word+"*")
-				prevWasTerm = true
-			}
+			cur.addOperand(tok + "*")
 		}
 	}
 
-	return strings.Join(out, " ")
+	for len(stack) > 1 {
+		closeGroup()
+	}
+	return stack[0].String()
 }
 
-// tokenize splits input into tokens respecting quoted strings.
+// group accumulates operands, emitting an operator only once it has an operand
+// on both sides.
+type group struct {
+	parts   []string
+	pending string
+}
+
+func (g *group) addOperator(op string) {
+	if len(g.parts) > 0 && g.pending == "" {
+		g.pending = op
+	}
+}
+
+func (g *group) addOperand(expr string) {
+	if len(g.parts) > 0 {
+		op := g.pending
+		if op == "" {
+			op = "AND"
+		}
+		g.parts = append(g.parts, op)
+	}
+	g.parts = append(g.parts, expr)
+	g.pending = ""
+}
+
+func (g *group) String() string {
+	return strings.Join(g.parts, " ")
+}
+
+// tokenize splits input into words, parentheses and complete quoted phrases.
+// An unmatched quote is a word break, so results still appear while the user is
+// partway through typing a phrase.
 func tokenize(q string) []string {
 	var tokens []string
-	var cur strings.Builder
-	inQuote := false
-
-	for _, r := range q {
-		switch {
-		case r == '"':
-			if inQuote {
-				cur.WriteRune(r)
-				tokens = append(tokens, cur.String())
-				cur.Reset()
-				inQuote = false
-			} else {
-				if cur.Len() > 0 {
-					tokens = append(tokens, cur.String())
-					cur.Reset()
-				}
-				cur.WriteRune(r)
-				inQuote = true
-			}
-		case inQuote:
-			cur.WriteRune(r)
-		case r == '(' || r == ')':
-			if cur.Len() > 0 {
-				tokens = append(tokens, cur.String())
-				cur.Reset()
-			}
-			tokens = append(tokens, string(r))
-		case unicode.IsSpace(r):
-			if cur.Len() > 0 {
-				tokens = append(tokens, cur.String())
-				cur.Reset()
-			}
-		default:
-			cur.WriteRune(r)
+	for q != "" {
+		i := strings.IndexAny(q, `"()`)
+		if i < 0 {
+			return append(tokens, words(q)...)
 		}
-	}
-	if cur.Len() > 0 {
-		tokens = append(tokens, cur.String())
+		tokens = append(tokens, words(q[:i])...)
+		delim, rest := q[i:i+1], q[i+1:]
+
+		if delim != `"` {
+			tokens = append(tokens, delim)
+		} else if phrase, after, closed := strings.Cut(rest, `"`); closed {
+			if w := words(phrase); len(w) > 0 {
+				tokens = append(tokens, `"`+strings.Join(w, " ")+`"`)
+			}
+			rest = after
+		}
+		q = rest
 	}
 	return tokens
 }
 
-// sanitizeWord removes characters that have special meaning in FTS5.
-func sanitizeWord(w string) string {
-	var b strings.Builder
-	for _, r := range w {
-		if r != '*' && r != ':' && r != '-' && r != '^' {
-			b.WriteRune(r)
-		}
-	}
-	return strings.TrimSpace(b.String())
+// words splits s on everything the FTS5 tokenizer treats as a separator. Marks
+// and non-decimal numbers are kept because it indexes "½" and decomposed accents
+// as part of a word.
+func words(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r)
+	})
 }

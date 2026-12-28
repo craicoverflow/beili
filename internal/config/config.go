@@ -7,6 +7,10 @@ import (
 	"strings"
 )
 
+// minMCPTokenLength rejects guessable tokens: /mcp is reachable from the
+// internet with the token as its only protection.
+const minMCPTokenLength = 32
+
 // Config holds all runtime configuration for the server.
 type Config struct {
 	Port               int
@@ -30,7 +34,9 @@ type Config struct {
 	// cooking feedback. Revision needs ANTHROPIC_API_KEY regardless of
 	// AI_PROVIDER.
 	AnthropicReviseModel string
-	BaseServings         int // serving size all recipes are normalised to on save
+	BaseServings         int    // serving size all recipes are normalised to on save
+	MCPToken             string // bearer token for /mcp; empty disables the endpoint. Never log it.
+	PublicURL            string // external base URL without a trailing slash, for links sent to MCP clients
 }
 
 // Load reads configuration from environment variables, applying defaults based
@@ -113,6 +119,12 @@ func Load() Config {
 		}
 	}
 
+	mcpToken := os.Getenv("MCP_TOKEN")
+	if mcpToken != "" && len(mcpToken) < minMCPTokenLength {
+		slog.Error("MCP_TOKEN is too short, /mcp stays disabled", "min_length", minMCPTokenLength)
+		mcpToken = ""
+	}
+
 	cfg := Config{
 		Port:                 port,
 		DataDir:              dataDir,
@@ -130,6 +142,8 @@ func Load() Config {
 		AnthropicModel:       anthropicModel,
 		AnthropicReviseModel: anthropicReviseModel,
 		BaseServings:         baseServings,
+		MCPToken:             mcpToken,
+		PublicURL:            strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
 	}
 
 	slog.Info("config loaded",
@@ -143,6 +157,7 @@ func Load() Config {
 		"ai_provider", cfg.AIProvider,
 		"gemini_model", cfg.GeminiModel,
 		"base_servings", cfg.BaseServings,
+		"mcp_enabled", cfg.MCPToken != "",
 	)
 
 	return cfg

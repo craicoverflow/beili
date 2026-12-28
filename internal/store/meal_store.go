@@ -55,6 +55,10 @@ func resolveCategory(c string) string {
 // List returns all meals (unpaginated) ordered by most recently updated, with
 // sources and last-cooked dates loaded. Use Page() for paginated access.
 func (s *MealStore) List(ctx context.Context, filters ListFilters) ([]models.Meal, error) {
+	if hasNoSearchTerms(filters.Query) {
+		return nil, nil
+	}
+
 	var (
 		rows *sql.Rows
 		err  error
@@ -105,6 +109,10 @@ func (s *MealStore) Page(ctx context.Context, filters ListFilters) ([]models.Mea
 	// Fetch one extra row to detect whether a next page exists.
 	f := filters
 	f.Limit = limit + 1
+
+	if hasNoSearchTerms(filters.Query) {
+		return nil, false, nil
+	}
 
 	var (
 		rows *sql.Rows
@@ -195,6 +203,7 @@ func (s *MealStore) Random(ctx context.Context, f ListFilters) (*models.Meal, er
 		return nil, err
 	}
 	meal.ParentMealID, meal.ParentName, meal.ForkCount = meals[0].ParentMealID, meals[0].ParentName, meals[0].ForkCount
+	meal.Version = meals[0].Version
 	meal.Sources = meals[0].Sources
 	meal.LastCooked = meals[0].LastCooked
 	meal.AverageRating = meals[0].AverageRating
@@ -231,6 +240,7 @@ func (s *MealStore) GetByID(ctx context.Context, id string, userID string) (*mod
 		return nil, err
 	}
 	meal.ParentMealID, meal.ParentName, meal.ForkCount = meals[0].ParentMealID, meals[0].ParentName, meals[0].ForkCount
+	meal.Version = meals[0].Version
 	meal.Sources = meals[0].Sources
 	meal.LastCooked = meals[0].LastCooked
 	meal.AverageRating = meals[0].AverageRating
@@ -401,6 +411,12 @@ func (s *MealStore) listFiltered(ctx context.Context, f ListFilters) (*sql.Rows,
 	}
 
 	return s.db.QueryContext(ctx, query, args...)
+}
+
+// hasNoSearchTerms reports whether a non-empty query has nothing to search for
+// (e.g. "&"). FTS5 rejects an empty MATCH, so callers return no results instead.
+func hasNoSearchTerms(query string) bool {
+	return query != "" && search.ParseFTSQuery(query) == ""
 }
 
 func (s *MealStore) search(ctx context.Context, f ListFilters) (*sql.Rows, error) {
