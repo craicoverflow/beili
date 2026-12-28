@@ -13,9 +13,10 @@ import (
 
 // NewHandler returns the MCP endpoint, protected by cfg.MCPToken. It responds
 // 404 to everything when no token is configured.
-func NewHandler(cfg config.Config, mealStore *store.MealStore) http.Handler {
+func NewHandler(cfg config.Config, mealStore *store.MealStore, proposalStore *store.ProposalStore) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: "beili", Version: version.Version}, nil)
 	addReadTools(server, mealStore)
+	addWriteTools(server, cfg.PublicURL, mealStore, proposalStore)
 
 	// Stateless JSON responses survive restarts and proxies that buffer
 	// event streams.

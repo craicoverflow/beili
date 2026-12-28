@@ -21,12 +21,18 @@ import (
 // testServer sends JSON-RPC requests over HTTP to an MCP handler backed by a
 // real SQLite database.
 type testServer struct {
-	t     *testing.T
-	meals *store.MealStore
-	url   string
+	t         *testing.T
+	meals     *store.MealStore
+	proposals *store.ProposalStore
+	url       string
 }
 
 func newTestServer(t *testing.T) *testServer {
+	t.Helper()
+	return newTestServerWith(t, config.Config{MCPToken: testToken})
+}
+
+func newTestServerWith(t *testing.T, cfg config.Config) *testServer {
 	t.Helper()
 	database, err := db.Open(t.TempDir())
 	if err != nil {
@@ -34,9 +40,10 @@ func newTestServer(t *testing.T) *testServer {
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	meals := store.NewMealStore(database)
-	srv := httptest.NewServer(mcpserver.NewHandler(config.Config{MCPToken: testToken}, meals))
+	proposals := store.NewProposalStore(database)
+	srv := httptest.NewServer(mcpserver.NewHandler(cfg, meals, proposals))
 	t.Cleanup(srv.Close)
-	return &testServer{t: t, meals: meals, url: srv.URL + "/mcp"}
+	return &testServer{t: t, meals: meals, proposals: proposals, url: srv.URL + "/mcp"}
 }
 
 func (s *testServer) create(meal models.Meal, sources ...models.Source) *models.Meal {
@@ -123,37 +130,6 @@ func (s *testServer) list(args map[string]any) listResult {
 		s.t.Fatal(err)
 	}
 	return out
-}
-
-func TestToolsList(t *testing.T) {
-	var got struct {
-		Tools []struct {
-			Name        string `json:"name"`
-			Description string `json:"description"`
-			Annotations struct {
-				ReadOnlyHint bool `json:"readOnlyHint"`
-			} `json:"annotations"`
-			InputSchema struct {
-				Required []string `json:"required"`
-			} `json:"inputSchema"`
-		} `json:"tools"`
-	}
-	newTestServer(t).rpc("tools/list", map[string]any{}, &got)
-
-	required := map[string][]string{}
-	for _, tool := range got.Tools {
-		required[tool.Name] = tool.InputSchema.Required
-		if !tool.Annotations.ReadOnlyHint {
-			t.Errorf("%s: readOnlyHint is not true", tool.Name)
-		}
-		if tool.Description == "" {
-			t.Errorf("%s: no description", tool.Name)
-		}
-	}
-	want := map[string][]string{"list_recipes": nil, "get_recipe": {"id"}}
-	if !reflect.DeepEqual(required, want) {
-		t.Errorf("tools and their required inputs: got %v, want %v", required, want)
-	}
 }
 
 func TestListRecipes_Categories(t *testing.T) {

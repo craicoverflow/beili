@@ -251,31 +251,40 @@ func (s *MealStore) GetByID(ctx context.Context, id string, userID string) (*mod
 
 // Create inserts a new meal and its sources in a single transaction.
 func (s *MealStore) Create(ctx context.Context, meal *models.Meal, sources []models.Source) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := insertMealTx(ctx, tx, meal, sources); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// insertMealTx inserts meal and its sources within tx, assigning their IDs and
+// timestamps. The caller commits or rolls back.
+func insertMealTx(ctx context.Context, tx *sql.Tx, meal *models.Meal, sources []models.Source) error {
 	meal.ID = uuid.New().String()
 	now := time.Now().UTC()
 	meal.CreatedAt = now
 	meal.UpdatedAt = now
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-
 	if meal.Category == "" {
 		meal.Category = models.CategoryMain
 	}
 
-	_, err = tx.ExecContext(ctx, `
+	_, err := tx.ExecContext(ctx, `
 		INSERT INTO meals (id, name, description, category, meal_types, cuisine,
 		                   prep_time, cook_time, servings, ingredients, shopping_names, instructions, image_url, notes,
-		                   created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                   parent_meal_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		meal.ID, meal.Name, meal.Description, string(meal.Category), meal.MealTypes, meal.Cuisine,
 		meal.PrepTime, meal.CookTime, meal.Servings, meal.Ingredients, meal.ShoppingNames, meal.Instructions, meal.ImageURL, meal.Notes,
-		meal.CreatedAt, meal.UpdatedAt,
+		meal.ParentMealID, meal.CreatedAt, meal.UpdatedAt,
 	)
 	if err != nil {
-		tx.Rollback()
 		return fmt.Errorf("insert meal: %w", err)
 	}
 
@@ -284,12 +293,10 @@ func (s *MealStore) Create(ctx context.Context, meal *models.Meal, sources []mod
 		sources[i].MealID = meal.ID
 		sources[i].CreatedAt = now
 		if err := insertSource(ctx, tx, &sources[i]); err != nil {
-			tx.Rollback()
 			return err
 		}
 	}
-
-	return tx.Commit()
+	return nil
 }
 
 // Update replaces a meal's fields and re-syncs its sources in a transaction.

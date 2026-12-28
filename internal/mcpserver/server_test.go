@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -26,7 +27,7 @@ func toolsListRequest(target string) *http.Request {
 }
 
 func TestNewHandler_NoTokenIsNotFound(t *testing.T) {
-	h := mcpserver.NewHandler(config.Config{}, nil)
+	h := mcpserver.NewHandler(config.Config{}, nil, nil)
 	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
 		// An empty bearer token must not match the empty configured one.
 		for _, authorization := range []string{"", "Bearer ", "Bearer " + testToken} {
@@ -45,7 +46,7 @@ func TestNewHandler_ValidTokenReachesMCP(t *testing.T) {
 	r := toolsListRequest("/mcp")
 	r.Header.Set("Authorization", "Bearer "+testToken)
 	w := httptest.NewRecorder()
-	mcpserver.NewHandler(config.Config{MCPToken: testToken}, nil).ServeHTTP(w, r)
+	mcpserver.NewHandler(config.Config{MCPToken: testToken}, nil, nil).ServeHTTP(w, r)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("status: got %d, want 200; body %s", w.Code, w.Body)
@@ -150,7 +151,7 @@ func TestConfigLoad_MCPToken(t *testing.T) {
 			}
 
 			w := httptest.NewRecorder()
-			mcpserver.NewHandler(cfg, nil).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/mcp", nil))
+			mcpserver.NewHandler(cfg, nil, nil).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/mcp", nil))
 			want := http.StatusNotFound
 			if tt.wantEnabled {
 				want = http.StatusUnauthorized
@@ -174,4 +175,42 @@ func captureSlog(t *testing.T) *bytes.Buffer {
 		log.SetFlags(prevFlags)
 	})
 	return &buf
+}
+
+func TestToolsList(t *testing.T) {
+	var got struct {
+		Tools []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			Annotations struct {
+				ReadOnlyHint bool `json:"readOnlyHint"`
+			} `json:"annotations"`
+			InputSchema struct {
+				Required []string `json:"required"`
+			} `json:"inputSchema"`
+		} `json:"tools"`
+	}
+	newTestServer(t).rpc("tools/list", map[string]any{}, &got)
+
+	type tool struct {
+		required []string
+		readOnly bool
+	}
+	tools := map[string]tool{}
+	for _, tl := range got.Tools {
+		tools[tl.Name] = tool{tl.InputSchema.Required, tl.Annotations.ReadOnlyHint}
+		if tl.Description == "" {
+			t.Errorf("%s: no description", tl.Name)
+		}
+	}
+	// Exactly these: nothing may let a client approve or delete.
+	want := map[string]tool{
+		"list_recipes":   {nil, true},
+		"get_recipe":     {[]string{"id"}, true},
+		"propose_edit":   {[]string{"id", "summary"}, false},
+		"propose_import": {[]string{"name", "servings", "ingredients", "instructions"}, false},
+	}
+	if !reflect.DeepEqual(tools, want) {
+		t.Errorf("tools: got %v, want %v", tools, want)
+	}
 }

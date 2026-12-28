@@ -75,16 +75,17 @@ func scanFeedback(rows *sql.Rows) ([]models.Feedback, error) {
 // CreateFork inserts meal as a fork of parentID. The fork starts fresh: it has
 // no ratings, cooked history or feedback of its own.
 func (s *MealStore) CreateFork(ctx context.Context, parentID string, meal *models.Meal, sources []models.Source) error {
-	if err := s.Create(ctx, meal, sources); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE meals SET parent_meal_id = ? WHERE id = ?`, parentID, meal.ID); err != nil {
-		// Don't leave an orphaned, un-linked copy behind.
-		_, _ = s.db.ExecContext(ctx, `DELETE FROM meals WHERE id = ?`, meal.ID)
-		return err
-	}
+	defer func() { _ = tx.Rollback() }()
+
 	meal.ParentMealID = &parentID
-	return nil
+	if err := insertMealTx(ctx, tx, meal, sources); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // loadLineage fills ParentMealID, ParentName, ForkCount and Version for each meal.
