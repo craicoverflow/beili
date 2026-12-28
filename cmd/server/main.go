@@ -45,6 +45,7 @@ func main() {
 	mealStore := store.NewMealStore(database)
 	planStore := store.NewPlanStore(database)
 	shoppingExtrasStore := store.NewShoppingExtrasStore(database)
+	proposalStore := store.NewProposalStore(database)
 
 	var aiProvider ai.Provider
 	switch {
@@ -75,7 +76,7 @@ func main() {
 		slog.Info("OurGroceries integration enabled", "list_id", cfg.OurGroceriesListID)
 	}
 
-	handler := newHandler(cfg, mealStore, planStore, shoppingExtrasStore, aiProvider, reviser, ogClient)
+	handler := newHandler(cfg, mealStore, planStore, shoppingExtrasStore, proposalStore, aiProvider, reviser, ogClient)
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	slog.Info("server starting", "addr", addr)
@@ -97,12 +98,13 @@ func newHandler(
 	mealStore *store.MealStore,
 	planStore *store.PlanStore,
 	shoppingExtrasStore *store.ShoppingExtrasStore,
+	proposalStore *store.ProposalStore,
 	aiProvider ai.Provider,
 	reviser ai.Reviser,
 	ogClient *ourgroceries.Client,
 ) http.Handler {
 	app := newAppRouter(cfg, mealStore, planStore, shoppingExtrasStore, aiProvider, reviser, ogClient)
-	mcpHandler := logWithoutQuery(middleware.Recoverer(mcpserver.NewHandler(cfg, mealStore)))
+	mcpHandler := logWithoutQuery(middleware.Recoverer(mcpserver.NewHandler(cfg, mealStore, proposalStore)))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/mcp" {

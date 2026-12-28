@@ -26,7 +26,7 @@ func toolsListRequest(target string) *http.Request {
 }
 
 func TestNewHandler_NoTokenIsNotFound(t *testing.T) {
-	h := mcpserver.NewHandler(config.Config{}, nil)
+	h := mcpserver.NewHandler(config.Config{}, nil, nil)
 	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
 		// An empty bearer token must not match the empty configured one.
 		for _, authorization := range []string{"", "Bearer ", "Bearer " + testToken} {
@@ -45,7 +45,7 @@ func TestNewHandler_ValidTokenReachesMCP(t *testing.T) {
 	r := toolsListRequest("/mcp")
 	r.Header.Set("Authorization", "Bearer "+testToken)
 	w := httptest.NewRecorder()
-	mcpserver.NewHandler(config.Config{MCPToken: testToken}, nil).ServeHTTP(w, r)
+	mcpserver.NewHandler(config.Config{MCPToken: testToken}, nil, nil).ServeHTTP(w, r)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("status: got %d, want 200; body %s", w.Code, w.Body)
@@ -150,7 +150,7 @@ func TestConfigLoad_MCPToken(t *testing.T) {
 			}
 
 			w := httptest.NewRecorder()
-			mcpserver.NewHandler(cfg, nil).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/mcp", nil))
+			mcpserver.NewHandler(cfg, nil, nil).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/mcp", nil))
 			want := http.StatusNotFound
 			if tt.wantEnabled {
 				want = http.StatusUnauthorized

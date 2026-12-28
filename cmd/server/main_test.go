@@ -27,7 +27,7 @@ func newTestHandler(t *testing.T, cfg config.Config) http.Handler {
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	return newHandler(cfg, store.NewMealStore(database), store.NewPlanStore(database),
-		store.NewShoppingExtrasStore(database), nil, nil, nil)
+		store.NewShoppingExtrasStore(database), store.NewProposalStore(database), nil, nil, nil)
 }
 
 func serve(h http.Handler, r *http.Request) *httptest.ResponseRecorder {
