@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
@@ -222,6 +223,81 @@ func TestMealStore_List_FiltersAndSearch(t *testing.T) {
 			t.Errorf("FTS cuisine search: %+v", list)
 		}
 	})
+}
+
+func TestMealStore_Search_Punctuation(t *testing.T) {
+	s := store.NewMealStore(openTestDB(t))
+	ctx := context.Background()
+
+	for _, name := range []string{"Shepherd's pie", "Mac & cheese", "Sweet-and-sour pork"} {
+		if err := s.Create(ctx, &models.Meal{Name: name}, nil); err != nil {
+			t.Fatalf("Create %q: %v", name, err)
+		}
+	}
+
+	tests := []struct {
+		query string
+		want  string // "" = no match expected
+	}{
+		{"shepherd's pie", "Shepherd's pie"},
+		{`"shepherd's pie"`, "Shepherd's pie"},
+		{"mac & cheese", "Mac & cheese"},
+		{"sweet-and-sour", "Sweet-and-sour pork"},
+		{"mac or", "Mac & cheese"},
+		{"mac (cheese)", "Mac & cheese"},
+		{`"mac`, "Mac & cheese"},
+		{"(mac", "Mac & cheese"},
+		{"or", ""},
+		{"not", ""},
+		{"&", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			filters := store.ListFilters{Query: tt.query}
+			listed, err := s.List(ctx, filters)
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			paged, hasMore, err := s.Page(ctx, filters)
+			if err != nil {
+				t.Fatalf("Page: %v", err)
+			}
+			if hasMore {
+				t.Error("Page: hasMore = true, want false")
+			}
+			for method, got := range map[string][]models.Meal{"List": listed, "Page": paged} {
+				if tt.want == "" {
+					if len(got) != 0 {
+						t.Errorf("%s: got %d meals, want none", method, len(got))
+					}
+					continue
+				}
+				if len(got) != 1 || got[0].Name != tt.want {
+					t.Errorf("%s: got %v, want only %q", method, got, tt.want)
+				}
+			}
+		})
+	}
+}
+
+// Any input a user can type must reach SQLite as a valid FTS5 expression.
+func TestMealStore_Search_NeverErrors(t *testing.T) {
+	s := store.NewMealStore(openTestDB(t))
+	ctx := context.Background()
+
+	queries := []string{
+		"near(mac cheese)", "NEAR", "mac NOT cheese", "NOT", "name:mac", "{name}:mac", "-name:mac",
+		"mac + cheese", "mac, cheese; peas.", `"mac" "`, `"a\x00b"`, "a\x00b", "\xff", "\u0301", "日本 料理",
+		")(", "(or) and (", "((mac) or", "   ",
+		strings.Repeat("(", 1000) + "mac",
+		strings.Repeat("(a ", 1000) + strings.Repeat(")", 1000) + " b",
+		strings.Repeat("mac or cheese ", 1000),
+	}
+	for _, q := range queries {
+		if _, err := s.List(ctx, store.ListFilters{Query: q}); err != nil {
+			t.Errorf("List(%.40q): %v", q, err)
+		}
+	}
 }
 
 func TestMealStore_Update_ReplacesAllSources(t *testing.T) {
