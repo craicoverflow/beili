@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -174,4 +175,42 @@ func captureSlog(t *testing.T) *bytes.Buffer {
 		log.SetFlags(prevFlags)
 	})
 	return &buf
+}
+
+func TestToolsList(t *testing.T) {
+	var got struct {
+		Tools []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			Annotations struct {
+				ReadOnlyHint bool `json:"readOnlyHint"`
+			} `json:"annotations"`
+			InputSchema struct {
+				Required []string `json:"required"`
+			} `json:"inputSchema"`
+		} `json:"tools"`
+	}
+	newTestServer(t).rpc("tools/list", map[string]any{}, &got)
+
+	type tool struct {
+		required []string
+		readOnly bool
+	}
+	tools := map[string]tool{}
+	for _, tl := range got.Tools {
+		tools[tl.Name] = tool{tl.InputSchema.Required, tl.Annotations.ReadOnlyHint}
+		if tl.Description == "" {
+			t.Errorf("%s: no description", tl.Name)
+		}
+	}
+	// Exactly these: nothing may let a client approve or delete.
+	want := map[string]tool{
+		"list_recipes":   {nil, true},
+		"get_recipe":     {[]string{"id"}, true},
+		"propose_edit":   {[]string{"id", "summary"}, false},
+		"propose_import": {[]string{"name", "servings", "ingredients", "instructions"}, false},
+	}
+	if !reflect.DeepEqual(tools, want) {
+		t.Errorf("tools: got %v, want %v", tools, want)
+	}
 }

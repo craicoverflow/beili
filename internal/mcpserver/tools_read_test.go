@@ -132,38 +132,6 @@ func (s *testServer) list(args map[string]any) listResult {
 	return out
 }
 
-func TestToolsList(t *testing.T) {
-	var got struct {
-		Tools []struct {
-			Name        string `json:"name"`
-			Description string `json:"description"`
-			Annotations struct {
-				ReadOnlyHint bool `json:"readOnlyHint"`
-			} `json:"annotations"`
-			InputSchema struct {
-				Required []string `json:"required"`
-			} `json:"inputSchema"`
-		} `json:"tools"`
-	}
-	newTestServer(t).rpc("tools/list", map[string]any{}, &got)
-
-	required := map[string][]string{}
-	for _, tool := range got.Tools {
-		required[tool.Name] = tool.InputSchema.Required
-		// Only the tools that file proposals may claim to write.
-		if wantReadOnly := !strings.HasPrefix(tool.Name, "propose_"); tool.Annotations.ReadOnlyHint != wantReadOnly {
-			t.Errorf("%s: readOnlyHint = %v, want %v", tool.Name, tool.Annotations.ReadOnlyHint, wantReadOnly)
-		}
-		if tool.Description == "" {
-			t.Errorf("%s: no description", tool.Name)
-		}
-	}
-	want := map[string][]string{"list_recipes": nil, "get_recipe": {"id"}, "propose_edit": {"id", "summary"}}
-	if !reflect.DeepEqual(required, want) {
-		t.Errorf("tools and their required inputs: got %v, want %v", required, want)
-	}
-}
-
 func TestListRecipes_Categories(t *testing.T) {
 	s := newTestServer(t)
 	for _, c := range models.AllCategories {

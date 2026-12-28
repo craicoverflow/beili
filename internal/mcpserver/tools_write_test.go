@@ -2,7 +2,9 @@ package mcpserver_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -284,6 +286,194 @@ func TestProposeEdit_ReviewLink(t *testing.T) {
 		}
 		if tt.publicURL == "" && strings.Contains(out.Message, "/proposals/") {
 			t.Errorf("guessed a link: %q", out.Message)
+		}
+	}
+}
+
+// importArgs is a minimal valid propose_import call with extra overriding it.
+func importArgs(extra object) object {
+	args := object{
+		"name": "Zanzibar Pilau", "servings": 6,
+		"ingredients":  []object{{"qty": 240, "unit": "g", "name": "cherry tomatoes", "prep": "halved"}},
+		"instructions": []string{"Cook at 180C"},
+	}
+	for k, v := range extra {
+		args[k] = v
+	}
+	return args
+}
+
+// imported calls propose_import expecting success and returns the proposal.
+func (s *testServer) imported(args object) (*models.Proposal, *models.ImportProposalPayload) {
+	s.t.Helper()
+	res := s.callTool("propose_import", args)
+	if res.IsError {
+		s.t.Fatalf("propose_import(%v): tool error %+v", args, res.Content)
+	}
+	var out struct{ ID, Message string }
+	if err := json.Unmarshal(res.StructuredContent, &out); err != nil {
+		s.t.Fatal(err)
+	}
+	p, err := s.proposals.GetByID(context.Background(), out.ID)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	payload, err := p.ImportPayload()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return p, payload
+}
+
+func (s *testServer) importRejected(args object, want string) {
+	s.t.Helper()
+	before := len(s.pending())
+	res := s.callTool("propose_import", args)
+	if !res.IsError {
+		s.t.Errorf("propose_import(%v): want a tool error", args)
+	} else if len(res.Content) == 0 || !strings.Contains(res.Content[0].Text, want) {
+		s.t.Errorf("propose_import(%v): got %+v, want it to mention %q", args, res.Content, want)
+	}
+	if after := len(s.pending()); after != before {
+		s.t.Errorf("propose_import(%v): stored a proposal", args)
+	}
+}
+
+func TestProposeImport_StoresProposalOnly(t *testing.T) {
+	s := newTestServer(t)
+	ctx := context.Background()
+
+	p, got := s.imported(importArgs(object{
+		"name": "  Zanzibar Pilau ", "description": "Spiced", "meal_types": []string{"dinner"}, "cuisine": "Swahili",
+		"prep_time": 0, "cook_time": 40, "notes": "From a friend", "image_url": "https://example.com/p.jpg",
+		"ingredients": []object{
+			{"qty": 240, "unit": "g", "name": "cherry tomatoes", "prep": "halved"},
+			{"qty": 2, "unit": "tbsp", "name": "olive oil"},
+		},
+		"instructions": []string{" Cook at 180C ", " "},
+		"sources":      []object{{"type": "url", "url": " https://example.com/pilau ", "title": "Pilau"}},
+	}))
+
+	six, zero, forty := 6, 0, 40
+	want := &models.ImportProposalPayload{
+		Name: "Zanzibar Pilau", Description: "Spiced", Category: models.CategoryMain,
+		MealTypes: models.MealTypes{models.MealTypeDinner}, Cuisine: "Swahili",
+		PrepTime: &zero, CookTime: &forty, Servings: &six,
+		Ingredients:  []string{"240 g cherry tomatoes, halved", "30 ml olive oil"},
+		Instructions: []string{"Cook at 180C"},
+		ImageURL:     "https://example.com/p.jpg", Notes: "From a friend",
+		Sources: models.ProposalSources{{Type: models.SourceTypeURL, Title: "Pilau", URL: "https://example.com/pilau"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("payload = %+v, want %+v", got, want)
+	}
+	if p.Kind != models.ProposalKindImport || p.MealID != nil || p.BaseUpdatedAt != nil || p.Summary != "" {
+		t.Errorf("proposal = %+v", p)
+	}
+
+	for _, f := range []store.ListFilters{{Category: "all"}, {Category: "all", Query: "Zanzibar"}} {
+		if meals, err := s.meals.List(ctx, f); err != nil || len(meals) != 0 {
+			t.Errorf("List(%+v) = %d meals, %v", f, len(meals), err)
+		}
+	}
+	if _, err := s.meals.Random(ctx, store.ListFilters{Category: "all"}); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("Random: %v", err)
+	}
+	if n := len(s.list(nil).Recipes); n != 0 {
+		t.Errorf("list_recipes = %d", n)
+	}
+}
+
+func TestProposeImport_SourcesAreOptional(t *testing.T) {
+	s := newTestServer(t)
+	_, got := s.imported(importArgs(nil))
+	if len(got.Sources) != 0 {
+		t.Errorf("sources = %+v", got.Sources)
+	}
+	_, got = s.imported(importArgs(object{"sources": []object{{"type": "book", "title": "Jerusalem", "page_reference": "p. 47"}}}))
+	if len(got.Sources) != 1 || got.Sources[0].PageReference != "p. 47" || got.Sources[0].URL != "" {
+		t.Errorf("sources = %+v", got.Sources)
+	}
+}
+
+func TestProposeImport_Rejections(t *testing.T) {
+	s := newTestServer(t)
+	ing := func(item object) object { return object{"ingredients": []object{item}} }
+	src := func(source object) object { return object{"sources": []object{source}} }
+
+	tests := []struct {
+		args object
+		want string
+	}{
+		{object{"name": " "}, "name"},
+		{object{"name": strings.Repeat("a", 201)}, "200"},
+		{object{"servings": 0}, "servings"},
+		{object{"servings": nil}, "servings"},
+		{object{"ingredients": []object{}}, "ingredients"},
+		{object{"instructions": []string{}}, "instructions"},
+		{object{"instructions": []string{" ", ""}}, "instructions"},
+		{object{"category": "dessert"}, "category"},
+		{object{"meal_types": []string{"brunch"}}, "brunch"},
+		{object{"prep_time": -1}, "prep_time"},
+		{object{"cook_time": -1}, "cook_time"},
+		{src(object{"type": "podcast", "title": "x"}), "podcast"},
+		{src(object{"type": "book", "title": " ", "notes": "n"}), "title"},
+		{ing(object{"qty": 1, "unit": "cup", "name": "milk"}), "cup"},
+		{ing(object{"qty": 8, "unit": "oz", "name": "butter"}), "oz"},
+		{ing(object{"qty": 1, "name": "onion", "prep": "in 8 wedges"}), "prep"},
+		{ing(object{"name": "2 eggs"}), "2 eggs"},
+		{ing(object{"keep": "1 egg", "name": "egg"}), "keep"},
+	}
+	for _, bad := range []string{
+		"javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "ftp://example.com/x",
+		"/relative/path", "example.com/recipe", "https://", "http://:80/x", "https:example.com",
+	} {
+		for _, args := range []object{{"image_url": bad}, src(object{"type": "url", "title": "t", "url": bad})} {
+			tests = append(tests, struct {
+				args object
+				want string
+			}{args, "http"})
+		}
+	}
+	for _, tt := range tests {
+		s.importRejected(importArgs(tt.args), tt.want)
+	}
+
+	missing := importArgs(nil)
+	delete(missing, "servings")
+	s.importRejected(missing, "servings")
+}
+
+func TestProposeImport_DuplicateSource(t *testing.T) {
+	s := newTestServer(t)
+	meal := s.curry()
+	s.importRejected(importArgs(object{"sources": []object{
+		{"type": "url", "url": "https://example.com/new"},
+		{"type": "url", "url": "https://example.com/curry"},
+	}}), meal.ID)
+}
+
+func TestProposeImport_Cap(t *testing.T) {
+	s := newTestServer(t)
+	for range store.MaxPendingProposals {
+		s.imported(importArgs(nil))
+	}
+	s.importRejected(importArgs(nil), "Pending")
+}
+
+func TestProposeImport_ReviewLink(t *testing.T) {
+	for publicURL, want := range map[string]string{
+		"https://beili.example.com/": "https://beili.example.com/proposals/%s",
+		"":                           "Open Pending in Béilí",
+	} {
+		s := newTestServerWith(t, config.Config{MCPToken: testToken, PublicURL: publicURL})
+		res := s.callTool("propose_import", importArgs(nil))
+		var out struct{ ID, Message string }
+		if err := json.Unmarshal(res.StructuredContent, &out); err != nil {
+			t.Fatal(err)
+		}
+		if w := strings.ReplaceAll(want, "%s", out.ID); out.ID == "" || !strings.Contains(out.Message, w) {
+			t.Errorf("PublicURL %q: id %q, message %q; want %q", publicURL, out.ID, out.Message, w)
 		}
 	}
 }
