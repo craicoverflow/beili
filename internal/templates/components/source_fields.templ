@@ -93,6 +93,8 @@ templ urlFields(idx int, src models.Source) {
 				class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
 			/>
 		</div>
+		@hiddenSourceField("source_page", idx, src.PageReference)
+		@hiddenSourceField("source_notes", idx, src.Notes)
 	</div>
 }
 
@@ -118,6 +120,8 @@ templ youtubeFields(idx int, src models.Source) {
 				class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
 			/>
 		</div>
+		@hiddenSourceField("source_page", idx, src.PageReference)
+		@hiddenSourceField("source_notes", idx, src.Notes)
 	</div>
 }
 
@@ -143,6 +147,8 @@ templ instagramFields(idx int, src models.Source) {
 				class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
 			/>
 		</div>
+		@hiddenSourceField("source_page", idx, src.PageReference)
+		@hiddenSourceField("source_notes", idx, src.Notes)
 	</div>
 }
 
@@ -168,6 +174,8 @@ templ bookFields(idx int, src models.Source) {
 				class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
 			/>
 		</div>
+		@hiddenSourceField("source_url", idx, src.URL)
+		@hiddenSourceField("source_notes", idx, src.Notes)
 	</div>
 }
 
@@ -193,7 +201,17 @@ templ otherFields(idx int, src models.Source) {
 				class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
 			/>
 		</div>
+		@hiddenSourceField("source_url", idx, src.URL)
+		@hiddenSourceField("source_page", idx, src.PageReference)
 	</div>
+}
+
+// hiddenSourceField carries a value the chosen source type has no input for, so
+// saving the form does not silently drop it.
+templ hiddenSourceField(prefix string, idx int, value string) {
+	if value != "" {
+		<input type="hidden" name={ fmt.Sprintf("%s_%d", prefix, idx) } value={ value }/>
+	}
 }
 
 func removeSourceRow(idx int) templ.ComponentScript {

@@ -1,0 +1,194 @@
+package proposals
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/craicoverflow/beili/internal/models"
+	"github.com/craicoverflow/beili/internal/revision"
+	"github.com/craicoverflow/beili/internal/store"
+	"github.com/craicoverflow/beili/internal/templates/meals"
+)
+
+// FieldChange is one single-valued field an edit would change.
+type FieldChange struct {
+	Label string
+	Old   string
+	New   string
+}
+
+// EditData is everything the edit review page shows.
+type EditData struct {
+	ID       string
+	MealID   string
+	MealName string
+	Summary  string
+	Fields   []FieldChange
+
+	IngredientChanges  []revision.Change
+	InstructionChanges []revision.Change
+	// Set only when a list has the same lines in a different order, which the
+	// diffs above cannot show.
+	ReorderedIngredients  []string
+	ReorderedInstructions []string
+
+	// BaseUpdatedAt is the recipe's UpdatedAt as shown, posted back on approval.
+	BaseUpdatedAt     string
+	StaleSinceCreated bool
+	StaleOnSubmit     bool
+}
+
+// NewEditData compares a proposal with the recipe as it is now.
+func NewEditData(p models.Proposal, meal models.Meal, payload models.EditProposalPayload) EditData {
+	// The same function approval uses, so the page shows what would be saved.
+	proposed := meal
+	store.ApplyEditPayload(&proposed, payload)
+
+	d := EditData{
+		ID:                 p.ID,
+		MealID:             meal.ID,
+		MealName:           meal.Name,
+		Summary:            p.Summary,
+		IngredientChanges:  revision.Ingredients(meal.Ingredients, proposed.Ingredients, nil),
+		InstructionChanges: revision.Instructions(meal.Instructions, proposed.Instructions, nil),
+		BaseUpdatedAt:      meal.UpdatedAt.UTC().Format(time.RFC3339Nano),
+		StaleSinceCreated:  p.BaseUpdatedAt == nil || !meal.UpdatedAt.Equal(*p.BaseUpdatedAt),
+	}
+	if len(d.IngredientChanges) == 0 && !slices.Equal(meal.Ingredients, proposed.Ingredients) {
+		d.ReorderedIngredients = proposed.Ingredients
+	}
+	if len(d.InstructionChanges) == 0 && !slices.Equal(meal.Instructions, proposed.Instructions) {
+		d.ReorderedInstructions = proposed.Instructions
+	}
+
+	for _, f := range []FieldChange{
+		{"Name", meal.Name, proposed.Name},
+		{"Description", meal.Description, proposed.Description},
+		{"Category", string(meal.Category), string(proposed.Category)},
+		{"Meal types", mealTypes(meal.MealTypes), mealTypes(proposed.MealTypes)},
+		{"Cuisine", meal.Cuisine, proposed.Cuisine},
+		{"Prep time", number(meal.PrepTime, " min"), number(proposed.PrepTime, " min")},
+		{"Cook time", number(meal.CookTime, " min"), number(proposed.CookTime, " min")},
+		{"Servings", number(meal.Servings, ""), number(proposed.Servings, "")},
+		{"Notes", meal.Notes, proposed.Notes},
+	} {
+		if f.Old == f.New {
+			continue
+		}
+		if f.Old == "" {
+			f.Old = "(none)"
+		}
+		if f.New == "" {
+			f.New = "(cleared)"
+		}
+		d.Fields = append(d.Fields, f)
+	}
+	return d
+}
+
+func mealTypes(types models.MealTypes) string {
+	labels := make([]string, len(types))
+	for i, t := range types {
+		labels[i] = t.Label()
+	}
+	return strings.Join(labels, ", ")
+}
+
+func number(n *int, suffix string) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.Itoa(*n) + suffix
+}
+
+func (d EditData) unchanged() bool {
+	return len(d.Fields) == 0 && len(d.IngredientChanges) == 0 && len(d.InstructionChanges) == 0 &&
+		d.ReorderedIngredients == nil && d.ReorderedInstructions == nil
+}
+
+const warningClass = "bg-red-900 border border-red-700 text-red-100 px-4 py-3 rounded-lg text-sm"
+
+// EditReview shows what an edit proposal would change and offers to apply it.
+// The summary and new values come from an MCP client, so they must only ever be
+// rendered escaped.
+templ EditReview(d EditData, basePath string) {
+	<div class="max-w-3xl flex flex-col gap-4">
+		<div>
+			<h1 class="text-2xl font-bold text-ui-text">{ d.MealName }</h1>
+			<a href={ templ.SafeURL(basePath + "/meals/" + d.MealID) } class="text-sm text-accent hover:underline">View current recipe</a>
+		</div>
+		if d.StaleOnSubmit {
+			<div class={ warningClass } role="alert">
+				This recipe changed while the page was open. Nothing was saved. The changes below have been refreshed, so check them again.
+			</div>
+		} else if d.StaleSinceCreated {
+			<div class={ warningClass } role="alert">
+				This recipe changed after this suggestion was made. The changes below are compared with the recipe as it is now.
+			</div>
+		}
+		if d.Summary != "" {
+			<div class="py-3 px-4 bg-surface-2 border border-ui-border-strong rounded-lg">
+				<span class="text-xs text-ui-dim">Claude's summary</span>
+				<p class="text-ui-text whitespace-pre-wrap">{ d.Summary }</p>
+			</div>
+		}
+		if d.unchanged() {
+			<p class="text-sm text-ui-muted">No differences from the current recipe.</p>
+		}
+		for _, f := range d.Fields {
+			<section>
+				<h3 class="text-sm font-semibold text-ui-text mb-2">{ f.Label }</h3>
+				<div class="text-sm">
+					<p class="text-red-300 line-through whitespace-pre-wrap">{ f.Old }</p>
+					<p class="text-emerald-400 whitespace-pre-wrap">{ f.New }</p>
+				</div>
+			</section>
+		}
+		@meals.ChangeList("Ingredients", d.IngredientChanges)
+		@reordered("Ingredients", d.ReorderedIngredients)
+		@meals.ChangeList("Instructions", d.InstructionChanges)
+		@reordered("Instructions", d.ReorderedInstructions)
+		<form method="post" action={ templ.SafeURL(basePath + "/proposals/" + d.ID + "/update") } class="flex flex-wrap items-center gap-3">
+			<input type="hidden" name="base_updated_at" value={ d.BaseUpdatedAt }/>
+			<button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 bg-accent hover:bg-accent-hover text-white text-sm font-semibold rounded-lg transition-colors">
+				Update recipe
+			</button>
+			<button type="submit" formaction={ templ.SafeURL(basePath + "/proposals/" + d.ID + "/fork") } class="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-3 border border-ui-border text-ui-subtext hover:text-ui-text hover:border-ui-border-medium text-sm rounded-lg transition-colors">
+				Save as new version
+			</button>
+		</form>
+		@discardForm(d.ID, basePath)
+	</div>
+}
+
+templ reordered(title string, lines []string) {
+	if len(lines) > 0 {
+		<section>
+			<h3 class="text-sm font-semibold text-ui-text mb-2">{ title }</h3>
+			<p class="text-sm text-ui-muted mb-2">Only the order changed. New order:</p>
+			<ol class="flex flex-col gap-1 text-sm text-ui-subtext">
+				for i, line := range lines {
+					<li>{ strconv.Itoa(i+1) }. { line }</li>
+				}
+			</ol>
+		</section>
+	}
+}
+
+templ discardForm(id string, basePath string) {
+	<form method="post" action={ templ.SafeURL(basePath + "/proposals/" + id + "/discard") }>
+		<button type="submit" class="text-sm text-ui-muted hover:text-ui-text">Discard</button>
+	</form>
+}
+
+// DeletedRecipe is shown for an edit whose recipe no longer exists: there is
+// nothing left to do but discard it.
+templ DeletedRecipe(id string, basePath string) {
+	<div class="max-w-2xl flex flex-col gap-4">
+		<h1 class="text-2xl font-bold text-ui-text">Recipe deleted</h1>
+		<p class="text-sm text-ui-muted">This suggestion was for a recipe that no longer exists: the recipe has been deleted, so there is nothing to change.</p>
+		@discardForm(id, basePath)
+	</div>
+}

@@ -1,5 +1,12 @@
 # Béilí Changelog
 
+## Unreleased
+- Added: an MCP server at `/mcp` so Claude can search and read recipes and suggest edits or new ones (enabled by setting `MCP_TOKEN`; see the README)
+- Added: a Pending queue for those suggestions; nothing changes until you approve it
+- Added: review a suggested edit as a diff, then update the recipe or save it as a new version
+- Added: review a suggested import in the normal recipe form before saving it
+- Fixed: searches containing punctuation no longer fail
+
 ## v1.15.x (current)
 
 ### v1.15.0

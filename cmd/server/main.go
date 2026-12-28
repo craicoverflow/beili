@@ -103,7 +103,7 @@ func newHandler(
 	reviser ai.Reviser,
 	ogClient *ourgroceries.Client,
 ) http.Handler {
-	app := newAppRouter(cfg, mealStore, planStore, shoppingExtrasStore, aiProvider, reviser, ogClient)
+	app := newAppRouter(cfg, mealStore, planStore, shoppingExtrasStore, proposalStore, aiProvider, reviser, ogClient)
 	mcpHandler := logWithoutQuery(middleware.Recoverer(mcpserver.NewHandler(cfg, mealStore, proposalStore)))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -139,6 +139,7 @@ func newAppRouter(
 	mealStore *store.MealStore,
 	planStore *store.PlanStore,
 	shoppingExtrasStore *store.ShoppingExtrasStore,
+	proposalStore *store.ProposalStore,
 	aiProvider ai.Provider,
 	reviser ai.Reviser,
 	ogClient *ourgroceries.Client,
@@ -156,6 +157,7 @@ func newAppRouter(
 	exportHandler := handlers.NewExportHandler(mealStore, cfg)
 	apiHandler := handlers.NewAPIHandler(planStore, mealStore, cfg)
 	shoppingWebhookHandler := handlers.NewShoppingWebhookHandler(cfg, ogClient, mealStore)
+	proposalsHandler := handlers.NewProposalsHandler(proposalStore, mealStore, cfg)
 
 	r := chi.NewRouter()
 	r.Use(middleware.Logger)
@@ -248,6 +250,15 @@ func newAppRouter(
 	r.Get("/meals/export", exportHandler.HandleExport)
 	r.Get("/meals/import", exportHandler.HandleImportPage)
 	r.Post("/meals/import", exportHandler.HandleImport)
+
+	// Pending proposals (count must be before /proposals/{id})
+	r.Get("/proposals", proposalsHandler.HandleList)
+	r.Get("/proposals/count", proposalsHandler.HandleCount)
+	r.Get("/proposals/{id}", proposalsHandler.HandleReview)
+	r.Post("/proposals/{id}/update", proposalsHandler.HandleUpdate)
+	r.Post("/proposals/{id}/fork", proposalsHandler.HandleFork)
+	r.Post("/proposals/{id}/import", proposalsHandler.HandleImport)
+	r.Post("/proposals/{id}/discard", proposalsHandler.HandleDiscard)
 
 	// Meal plan calendar
 	r.Get("/plan", planHandler.HandleWeek)

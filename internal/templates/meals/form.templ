@@ -14,16 +14,44 @@ script formSubmitLoading() {
 
 // Form renders the meal create/edit form. meal is nil for create.
 templ Form(meal *models.Meal, sources []models.Source, basePath string, errs map[string]string) {
+	@formView(meal, sources, basePath, errs, meal == nil, defaultAction(meal, basePath), meal == nil, "")
+}
+
+// ImportProposalForm is the create form filled in from an import proposal,
+// saving to formAction and offering to discard the proposal instead.
+templ ImportProposalForm(meal *models.Meal, sources []models.Source, formAction string, discardAction string, basePath string, errs map[string]string) {
+	@formView(meal, sources, basePath, errs, true, formAction, false, discardAction)
+}
+
+func defaultAction(meal *models.Meal, basePath string) string {
+	if meal == nil {
+		return basePath + "/meals"
+	}
+	return basePath + "/meals/" + meal.ID
+}
+
+// cancelURL returns to the pending list when the form is reviewing a proposal.
+func cancelURL(basePath string, discardAction string) string {
+	if discardAction != "" {
+		return basePath + "/proposals"
+	}
+	return basePath + "/meals"
+}
+
+// formView is the shared body. meal may be non-nil on a create, to pre-fill it.
+templ formView(meal *models.Meal, sources []models.Source, basePath string, errs map[string]string, isCreate bool, formAction string, showImportURL bool, discardAction string) {
 	<div class="max-w-3xl">
 		<!-- Header -->
 		<div class="flex items-center gap-4 mb-8">
-			<a href={ templ.SafeURL(basePath + "/meals") } class="text-ui-muted hover:text-ui-subtext transition-colors">
+			<a href={ templ.SafeURL(cancelURL(basePath, discardAction)) } class="text-ui-muted hover:text-ui-subtext transition-colors">
 				<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
 					<path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"/>
 				</svg>
 			</a>
 			<h1 class="text-2xl font-bold text-ui-text">
-				if meal == nil {
+				if discardAction != "" {
+					Review Imported Recipe
+				} else if isCreate {
 					Add Meal
 				} else {
 					Edit Meal
@@ -45,15 +73,11 @@ templ Form(meal *models.Meal, sources []models.Source, basePath string, errs map
 
 		<form
 			method="POST"
-			if meal != nil {
-				action={ templ.SafeURL(basePath + "/meals/" + meal.ID) }
-			} else {
-				action={ templ.SafeURL(basePath + "/meals") }
-			}
+			action={ templ.SafeURL(formAction) }
 			class="space-y-6"
 			onsubmit={ formSubmitLoading() }
 		>
-			if meal != nil {
+			if !isCreate {
 				<input type="hidden" name="_method" value="PUT"/>
 			}
 			<input
@@ -65,8 +89,8 @@ templ Form(meal *models.Meal, sources []models.Source, basePath string, errs map
 				}
 			/>
 
-			<!-- Import from URL (create only) -->
-			if meal == nil {
+			if showImportURL {
+				<!-- Import from URL (blank create form only) -->
 				<div class="mb-6 bg-surface-2 border border-ui-border rounded-xl p-4">
 					<label for="import_url" class="block text-sm font-medium text-ui-subtext mb-1.5">
 						Import from URL
@@ -224,6 +248,9 @@ templ Form(meal *models.Meal, sources []models.Source, basePath string, errs map
 						placeholder="4"
 						class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
 					/>
+					if errs["servings"] != "" {
+						@components.ValidationError(errs["servings"])
+					}
 				</div>
 			</div>
 
@@ -373,7 +400,7 @@ templ Form(meal *models.Meal, sources []models.Source, basePath string, errs map
 					id="save-btn"
 					class="inline-flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent-hover text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
 				>
-					if meal == nil {
+					if isCreate {
 						Add Meal
 					} else {
 						Save Changes
@@ -381,13 +408,18 @@ templ Form(meal *models.Meal, sources []models.Source, basePath string, errs map
 				</button>
 				<a
 					id="cancel-btn"
-					href={ templ.SafeURL(basePath + "/meals") }
+					href={ templ.SafeURL(cancelURL(basePath, discardAction)) }
 					class="px-5 py-2.5 bg-transparent border border-ui-border text-ui-muted hover:text-ui-text hover:border-ui-border-medium text-sm font-medium rounded-lg transition-colors"
 				>
 					Cancel
 				</a>
 			</div>
 		</form>
+		if discardAction != "" {
+			<form id="discard-form" method="POST" action={ templ.SafeURL(discardAction) } class="mt-4">
+				<button type="submit" class="text-sm text-ui-muted hover:text-ui-text">Discard</button>
+			</form>
+		}
 	</div>
 
 	<script>
@@ -414,6 +446,9 @@ templ Form(meal *models.Meal, sources []models.Source, basePath string, errs map
 			}
 
 			form.addEventListener('submit', function() { submitting = true; });
+			// Discarding a proposal is deliberate, so don't prompt about edits.
+			const discardForm = document.getElementById('discard-form');
+			if (discardForm) discardForm.addEventListener('submit', function() { submitting = true; });
 
 			window.addEventListener('beforeunload', function(e) {
 				if (submitting || !isDirty()) return;
