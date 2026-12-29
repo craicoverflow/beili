@@ -41,6 +41,19 @@ var oauthScopes = []string{"openid", "profile", "email", "offline_access"}
 // requiredScope must have been granted to an access token for it to be accepted.
 const requiredScope = "openid"
 
+// resourceMetadataURL is the public URL of ResourceMetadataPath, on the same host
+// as the MCP endpoint. It is empty if MCPPublicURL is not an absolute URL.
+func resourceMetadataURL(cfg config.Config) string {
+	if cfg.MCPPublicURL == "" {
+		return cfg.PublicURL + ResourceMetadataPath
+	}
+	u, err := url.Parse(cfg.MCPPublicURL)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + ResourceMetadataPath
+}
+
 // NewResourceMetadataHandler tells MCP clients which authorization server issues
 // tokens for /mcp. It responds 404 when OAuth is not configured.
 func NewResourceMetadataHandler(cfg config.Config) http.Handler {
@@ -72,6 +85,7 @@ func NewResourceMetadataHandler(cfg config.Config) http.Handler {
 // working for up to introspectionCacheTTL.
 type introspector struct {
 	issuer, clientID, clientSecret, resource string
+	allowedSubjects                          []string // nil allows any subject
 
 	client *http.Client
 	now    func() time.Time
@@ -83,10 +97,11 @@ type introspector struct {
 
 func newIntrospector(cfg config.Config) *introspector {
 	return &introspector{
-		issuer:       cfg.MCPOAuthIssuer,
-		clientID:     cfg.MCPOAuthClientID,
-		clientSecret: cfg.MCPOAuthClientSecret,
-		resource:     cfg.MCPResourceURL(),
+		issuer:          cfg.MCPOAuthIssuer,
+		clientID:        cfg.MCPOAuthClientID,
+		clientSecret:    cfg.MCPOAuthClientSecret,
+		resource:        cfg.MCPResourceURL(),
+		allowedSubjects: cfg.MCPAllowedSubjects,
 		client: &http.Client{
 			Timeout: introspectionTimeout,
 			// These requests carry the client secret and a user's token.
@@ -125,6 +140,10 @@ func (i *introspector) valid(ctx context.Context, token string) bool {
 		slog.Warn("MCP OAuth token refused", "reason", reason)
 		return false
 	}
+	if i.allowedSubjects != nil && !slices.Contains(i.allowedSubjects, result.Subject) {
+		slog.Warn("MCP OAuth token refused", "reason", "subject not allowed", "sub", result.Subject)
+		return false
+	}
 
 	expiry = now.Add(introspectionCacheTTL)
 	if tokenExpiry := time.Unix(result.Expiry, 0); result.Expiry != 0 && tokenExpiry.Before(expiry) {
@@ -145,6 +164,7 @@ type introspection struct {
 	Active   bool     `json:"active"`
 	Audience audience `json:"aud"`
 	ClientID string   `json:"client_id"`
+	Subject  string   `json:"sub"`
 	Scope    string   `json:"scope"`
 	Expiry   int64    `json:"exp"`
 }

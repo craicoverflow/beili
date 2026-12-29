@@ -28,5 +28,5 @@ func NewHandler(cfg config.Config, mealStore *store.MealStore, proposalStore *st
 	if !cfg.MCPOAuthEnabled() {
 		return RequireBearerToken(cfg.MCPToken, "", nil, handler)
 	}
-	return RequireBearerToken(cfg.MCPToken, cfg.PublicURL+ResourceMetadataPath, newIntrospector(cfg).valid, handler)
+	return RequireBearerToken(cfg.MCPToken, resourceMetadataURL(cfg), newIntrospector(cfg).valid, handler)
 }

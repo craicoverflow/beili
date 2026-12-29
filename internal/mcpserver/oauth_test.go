@@ -1,7 +1,9 @@
 package mcpserver
 
 import (
+	"bytes"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -192,5 +194,104 @@ func TestOAuth_DiscoveryIssuerMustMatch(t *testing.T) {
 	t.Cleanup(other.Close)
 	if w := callMCP(NewHandler(oauthConfig(other.URL), nil, nil), "/mcp", oauthToken); w.Code != http.StatusUnauthorized {
 		t.Errorf("got %d, want 401", w.Code)
+	}
+}
+
+func TestOAuth_AllowedSubjects(t *testing.T) {
+	for name, tt := range map[string]struct {
+		env  string
+		sub  any // nil leaves sub out of the introspection response
+		want int
+	}{
+		"listed":             {"sub-one, sub-two", "sub-two", http.StatusOK},
+		"unlisted":           {"sub-one,sub-two", "sub-three", http.StatusUnauthorized},
+		"partial match":      {"sub-one", "sub-on", http.StatusUnauthorized},
+		"no sub":             {"sub-one,", nil, http.StatusUnauthorized},
+		"only separators":    {" , ", "sub-one", http.StatusUnauthorized},
+		"empty list":         {"", "sub-three", http.StatusOK},
+		"empty list, no sub": {"", nil, http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			issuer := newFakeIssuer(t)
+			if tt.sub != nil {
+				issuer.response["sub"] = tt.sub
+			}
+			t.Setenv("MCP_ALLOWED_SUBJECTS", tt.env)
+			cfg := oauthConfig(issuer.URL)
+			cfg.MCPAllowedSubjects = config.Load().MCPAllowedSubjects
+
+			var logs bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+
+			h := NewHandler(cfg, nil, nil)
+			for range 2 { // a refusal must not be cached as accepted
+				if w := callMCP(h, "/mcp", oauthToken); w.Code != tt.want {
+					t.Errorf("got %d, want %d", w.Code, tt.want)
+				}
+			}
+			if sub, ok := tt.sub.(string); ok && tt.want != http.StatusOK && !strings.Contains(logs.String(), "sub="+sub) {
+				t.Errorf("refused sub not logged: %s", &logs)
+			}
+			if strings.Contains(logs.String(), oauthToken) {
+				t.Errorf("token leaked into logs: %s", &logs)
+			}
+			if w := callMCP(h, "/mcp", staticToken); w.Code != http.StatusOK {
+				t.Errorf("MCP_TOKEN: got %d, want 200", w.Code)
+			}
+		})
+	}
+}
+
+func TestOAuth_MCPPublicURL(t *testing.T) {
+	const mcpURL = "https://beili-mcp.example.com/mcp"
+	for name, tt := range map[string]struct {
+		env, wantResource, wantMetadata, otherAudience string
+	}{
+		"unset":          {"", publicURL + "/mcp", publicURL + ResourceMetadataPath, mcpURL},
+		"set":            {mcpURL, mcpURL, "https://beili-mcp.example.com" + ResourceMetadataPath, publicURL + "/mcp"},
+		"trailing slash": {mcpURL + "/", mcpURL, "https://beili-mcp.example.com" + ResourceMetadataPath, publicURL + "/mcp"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			issuer := newFakeIssuer(t)
+			t.Setenv("MCP_TOKEN", staticToken)
+			t.Setenv("PUBLIC_URL", publicURL)
+			t.Setenv("MCP_OAUTH_ISSUER", issuer.URL)
+			t.Setenv("MCP_OAUTH_CLIENT_ID", "beili-mcp")
+			t.Setenv("MCP_OAUTH_CLIENT_SECRET", oauthSecret)
+			t.Setenv("MCP_PUBLIC_URL", tt.env)
+			t.Setenv("MCP_ALLOWED_SUBJECTS", "")
+			cfg := config.Load()
+
+			if cfg.PublicURL != publicURL {
+				t.Errorf("PublicURL: got %q, want %q", cfg.PublicURL, publicURL)
+			}
+			w := httptest.NewRecorder()
+			NewResourceMetadataHandler(cfg).ServeHTTP(w, httptest.NewRequest(http.MethodGet, ResourceMetadataPath, nil))
+			var got struct {
+				Resource string `json:"resource"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+				t.Fatalf("decode %q: %v", w.Body, err)
+			}
+			if got.Resource != tt.wantResource {
+				t.Errorf("resource: got %q, want %q", got.Resource, tt.wantResource)
+			}
+
+			h := NewHandler(cfg, nil, nil)
+			want := `Bearer resource_metadata="` + tt.wantMetadata + `"`
+			if got := callMCP(h, "/mcp", "").Header().Get("WWW-Authenticate"); got != want {
+				t.Errorf("WWW-Authenticate: got %q, want %q", got, want)
+			}
+			issuer.response["aud"] = tt.otherAudience
+			if w := callMCP(h, "/mcp", oauthToken); w.Code != http.StatusUnauthorized {
+				t.Errorf("audience %q: got %d, want 401", tt.otherAudience, w.Code)
+			}
+			issuer.response["aud"] = tt.wantResource
+			if w := callMCP(h, "/mcp", oauthToken); w.Code != http.StatusOK {
+				t.Errorf("audience %q: got %d, want 200", tt.wantResource, w.Code)
+			}
+		})
 	}
 }
