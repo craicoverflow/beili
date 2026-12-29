@@ -637,3 +637,91 @@ func TestImportProposalWrongKind(t *testing.T) {
 		t.Errorf("something changed")
 	}
 }
+
+func (f *proposalFixture) addShopping(t *testing.T, start, end string) *models.Proposal {
+	t.Helper()
+	return f.add(t, &models.Proposal{Kind: models.ProposalKindShopping},
+		models.ShoppingProposalPayload{StartDate: start, EndDate: end}, day(1))
+}
+
+// unreadableShopping is a shopping proposal whose payload cannot be turned into
+// a date range.
+func (f *proposalFixture) unreadableShopping(t *testing.T, payload string) *models.Proposal {
+	t.Helper()
+	p := &models.Proposal{Kind: models.ProposalKindShopping, Payload: payload}
+	if err := f.proposals.Create(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestShoppingProposalList(t *testing.T) {
+	f := newProposalFixture(t)
+	p := f.addShopping(t, "2026-12-29", "2027-01-04")
+
+	w := f.do(http.MethodGet, "/proposals", true)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+	wantAll(t, w.Body.String(), `href="/base/proposals/`+p.ID+`"`, "Shopping", "29 Dec – 4 Jan")
+	for _, wrong := range []string{"Deleted recipe", ">Edit<"} {
+		if strings.Contains(w.Body.String(), wrong) {
+			t.Errorf("shopping proposal shown with %q: %s", wrong, w.Body)
+		}
+	}
+}
+
+func TestShoppingProposalReviewAndDiscard(t *testing.T) {
+	f := newProposalFixture(t)
+	p := f.addShopping(t, "2026-12-29", "2027-01-04")
+	discard := "/base/proposals/" + p.ID + "/discard"
+
+	for _, htmx := range []bool{true, false} {
+		w := f.do(http.MethodGet, "/proposals/"+p.ID, htmx)
+		if w.Code != http.StatusOK {
+			t.Fatalf("htmx=%v: status %d: %s", htmx, w.Code, w.Body)
+		}
+		body := w.Body.String()
+		wantAll(t, body, "Shopping", "29 Dec – 4 Jan", `action="`+discard+`"`)
+		if strings.Contains(body, "Recipe deleted") {
+			t.Errorf("shown as a deleted recipe: %s", body)
+		}
+		if strings.Contains(body, "<html") == htmx {
+			t.Errorf("htmx=%v: wrong page wrapping", htmx)
+		}
+	}
+
+	w := f.do(http.MethodPost, "/proposals/"+p.ID+"/discard", false)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/base/proposals" {
+		t.Errorf("discard: status %d, location %q", w.Code, w.Header().Get("Location"))
+	}
+	if n := f.pending(t); n != 0 {
+		t.Errorf("pending = %d after discard", n)
+	}
+}
+
+func TestShoppingProposalUnreadable(t *testing.T) {
+	for name, payload := range map[string]string{
+		"not JSON":  `<script>`,
+		"no dates":  `{}`,
+		"bad start": `{"start_date":"<script>","end_date":"2027-01-04"}`,
+		"bad end":   `{"start_date":"2026-12-29","end_date":"soon"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newProposalFixture(t)
+			p := f.unreadableShopping(t, payload)
+			for _, target := range []string{"/proposals", "/proposals/" + p.ID} {
+				w := f.do(http.MethodGet, target, true)
+				if w.Code != http.StatusOK {
+					t.Fatalf("%s: status %d: %s", target, w.Code, w.Body)
+				}
+				wantAll(t, w.Body.String(), "Unreadable shopping list")
+				if strings.Contains(w.Body.String(), "<script>") {
+					t.Errorf("%s: unescaped payload: %s", target, w.Body)
+				}
+			}
+			w := f.do(http.MethodGet, "/proposals/"+p.ID, true)
+			wantAll(t, w.Body.String(), `action="/base/proposals/`+p.ID+`/discard"`)
+		})
+	}
+}

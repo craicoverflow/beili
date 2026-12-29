@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -59,8 +60,9 @@ func (h *ProposalsHandler) HandleList(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// recipeName names the recipe a proposal is about. A deleted recipe or an
-// unreadable payload gets a placeholder, so the proposal can still be discarded.
+// recipeName names the recipe a proposal is about, or the date range of a
+// shopping proposal. A deleted recipe or an unreadable payload gets a
+// placeholder, so the proposal can still be discarded.
 func (h *ProposalsHandler) recipeName(ctx context.Context, p models.Proposal) (string, error) {
 	if p.Kind == models.ProposalKindImport {
 		payload, err := p.ImportPayload()
@@ -69,6 +71,9 @@ func (h *ProposalsHandler) recipeName(ctx context.Context, p models.Proposal) (s
 			return "Unreadable recipe", nil
 		}
 		return payload.Name, nil
+	}
+	if p.Kind == models.ProposalKindShopping {
+		return shoppingName(p), nil
 	}
 	const deleted = "Deleted recipe"
 	if p.MealID == nil {
@@ -82,6 +87,33 @@ func (h *ProposalsHandler) recipeName(ctx context.Context, p models.Proposal) (s
 		return "", err
 	}
 	return meal.Name, nil
+}
+
+// shoppingName names a shopping proposal by its date range, such as
+// "29 Dec – 4 Jan".
+func shoppingName(p models.Proposal) string {
+	name, err := dateRange(p)
+	if err != nil {
+		slog.Error("read shopping proposal", "id", p.ID, "err", err)
+		return "Unreadable shopping list"
+	}
+	return name
+}
+
+func dateRange(p models.Proposal) (string, error) {
+	payload, err := p.ShoppingPayload()
+	if err != nil {
+		return "", err
+	}
+	start, err := time.Parse(time.DateOnly, payload.StartDate)
+	if err != nil {
+		return "", fmt.Errorf("start date: %w", err)
+	}
+	end, err := time.Parse(time.DateOnly, payload.EndDate)
+	if err != nil {
+		return "", fmt.Errorf("end date: %w", err)
+	}
+	return start.Format("2 Jan") + " – " + end.Format("2 Jan"), nil
 }
 
 // HandleCount renders the nav link to the pending list, or nothing when there
@@ -139,6 +171,10 @@ func (h *ProposalsHandler) review(w http.ResponseWriter, r *http.Request, id str
 		}
 		meal, sources := importedMeal(*payload)
 		h.renderImport(w, r, http.StatusOK, p.ID, &meal, sources, nil)
+		return
+	}
+	if p.Kind == models.ProposalKindShopping {
+		h.renderReview(w, r, http.StatusOK, proposals.ShoppingReview(p.ID, shoppingName(*p), h.cfg.BasePath))
 		return
 	}
 
