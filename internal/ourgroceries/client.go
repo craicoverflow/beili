@@ -17,9 +17,13 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 )
 
-const defaultBaseURL = "https://www.ourgroceries.com"
+const (
+	defaultBaseURL = "https://www.ourgroceries.com"
+	defaultTimeout = 15 * time.Second
+)
 
 // teamIDRe extracts the team id embedded in the your-lists page HTML, e.g.
 // `g_teamId = "abc123";`.
@@ -47,12 +51,18 @@ type Client struct {
 // New returns a Client authenticating with the given OurGroceries credentials.
 // Login is lazy — it happens on the first command.
 func New(email, password string) *Client {
+	return NewWithBaseURL(defaultBaseURL, email, password, defaultTimeout)
+}
+
+// NewWithBaseURL is New against another server, with timeout bounding each HTTP
+// request. It exists so tests can reach a fake server.
+func NewWithBaseURL(baseURL, email, password string, timeout time.Duration) *Client {
 	jar, _ := cookiejar.New(nil)
 	return &Client{
-		baseURL:  defaultBaseURL,
+		baseURL:  baseURL,
 		email:    email,
 		password: password,
-		http:     &http.Client{Jar: jar},
+		http:     &http.Client{Jar: jar, Timeout: timeout},
 	}
 }
 

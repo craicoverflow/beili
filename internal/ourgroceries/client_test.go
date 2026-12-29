@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
+
+	"github.com/craicoverflow/beili/internal/ourgroceries/ourgroceriestest"
 )
 
 // newTestClient points a Client at a test server instead of the live API.
@@ -174,5 +177,36 @@ func TestAddItemsReauthOnFailure(t *testing.T) {
 	}
 	if postAttempts != 2 {
 		t.Errorf("post attempts = %d, want 2 (fail + retry)", postAttempts)
+	}
+}
+
+// newFakeClient returns a fake server and a client pointed at it, with a short
+// timeout so hanging requests fail quickly.
+func newFakeClient(t *testing.T) (*ourgroceriestest.Server, *Client) {
+	t.Helper()
+	fake := ourgroceriestest.New()
+	t.Cleanup(fake.Close)
+	return fake, NewWithBaseURL(fake.URL, "user@example.com", "secret", 250*time.Millisecond)
+}
+
+func TestNewTimesOutAfter15Seconds(t *testing.T) {
+	if got := New("user@example.com", "secret").http.Timeout; got != 15*time.Second {
+		t.Errorf("timeout = %v, want 15s", got)
+	}
+}
+
+func TestRequestsTimeOut(t *testing.T) {
+	fake, c := newFakeClient(t)
+	hang := ourgroceriestest.Fault{Kind: ourgroceriestest.Hang}
+	fake.FailInserts(hang, hang)
+
+	// The context is a backstop so that a missing timeout fails, not hangs.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := c.AddItems(ctx, "list-1", []Item{{Value: "Eggs"}}); err == nil {
+		t.Fatal("AddItems: want an error from a server that never answers")
+	}
+	if ctx.Err() != nil {
+		t.Fatal("AddItems returned only when the context expired")
 	}
 }
