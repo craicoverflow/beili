@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -42,6 +43,12 @@ type Config struct {
 	MCPOAuthIssuer       string // issuer URL without a trailing slash
 	MCPOAuthClientID     string
 	MCPOAuthClientSecret string // never log it
+	// MCPPublicURL is the full public URL of the MCP endpoint, for when it is
+	// served from another host than PublicURL. Empty means PublicURL + "/mcp".
+	MCPPublicURL string
+	// MCPAllowedSubjects limits OAuth sign-in to these OIDC subjects. Nil means
+	// no limit; non-nil but empty refuses every OAuth token.
+	MCPAllowedSubjects []string
 }
 
 // Load reads configuration from environment variables, applying defaults based
@@ -152,6 +159,17 @@ func Load() Config {
 		MCPOAuthIssuer:       strings.TrimRight(os.Getenv("MCP_OAUTH_ISSUER"), "/"),
 		MCPOAuthClientID:     os.Getenv("MCP_OAUTH_CLIENT_ID"),
 		MCPOAuthClientSecret: os.Getenv("MCP_OAUTH_CLIENT_SECRET"),
+		MCPPublicURL:         strings.TrimRight(os.Getenv("MCP_PUBLIC_URL"), "/"),
+		MCPAllowedSubjects:   parseSubjects(os.Getenv("MCP_ALLOWED_SUBJECTS")),
+	}
+
+	if cfg.MCPPublicURL != "" {
+		if u, err := url.Parse(cfg.MCPPublicURL); err != nil || u.Scheme != "https" || u.Host == "" {
+			slog.Error("MCP_PUBLIC_URL is not an https URL, OAuth sign-in to /mcp may not work")
+		}
+	}
+	if cfg.MCPAllowedSubjects != nil && len(cfg.MCPAllowedSubjects) == 0 {
+		slog.Error("MCP_ALLOWED_SUBJECTS is set but lists no subjects, every MCP OAuth token will be refused")
 	}
 
 	if !cfg.MCPOAuthEnabled() && (cfg.MCPOAuthIssuer != "" || cfg.MCPOAuthClientID != "" || cfg.MCPOAuthClientSecret != "") {
@@ -177,6 +195,22 @@ func Load() Config {
 	return cfg
 }
 
+// parseSubjects splits a comma-separated list, ignoring blank entries. It
+// returns nil only for an unset or empty value, so that a mangled list such as
+// "," refuses everyone instead of lifting the limit.
+func parseSubjects(v string) []string {
+	if v == "" {
+		return nil
+	}
+	subjects := []string{}
+	for s := range strings.SplitSeq(v, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			subjects = append(subjects, s)
+		}
+	}
+	return subjects
+}
+
 // MCPOAuthEnabled reports whether /mcp accepts OAuth access tokens. MCPToken is
 // required too, because it is the switch for the whole endpoint.
 func (c Config) MCPOAuthEnabled() bool {
@@ -187,6 +221,9 @@ func (c Config) MCPOAuthEnabled() bool {
 // MCPResourceURL is the OAuth resource identifier of the MCP endpoint. It must
 // equal the URL users enter in their MCP client.
 func (c Config) MCPResourceURL() string {
+	if c.MCPPublicURL != "" {
+		return c.MCPPublicURL
+	}
 	return c.PublicURL + "/mcp"
 }
 

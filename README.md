@@ -61,6 +61,8 @@ Open http://localhost:8080 — redirects to `/meals`.
 | `MCP_OAUTH_ISSUER` | _(unset)_ | Issuer URL of the OAuth server that signs users in to `/mcp` (e.g. `https://auth.example.com`) |
 | `MCP_OAUTH_CLIENT_ID` | _(unset)_ | OAuth client registered there for Béilí |
 | `MCP_OAUTH_CLIENT_SECRET` | _(unset)_ | That client's secret, in plain text. Sign-in is on only when all three `MCP_OAUTH_*` variables, `MCP_TOKEN` and `PUBLIC_URL` are set |
+| `MCP_PUBLIC_URL` | _(unset)_ | Full public URL of the MCP endpoint (e.g. `https://beili-mcp.example.com/mcp`), if it differs from `PUBLIC_URL` + `/mcp`. It must match the connector URL and the OAuth client's `audience`. `PUBLIC_URL` is still required and still used for review links |
+| `MCP_ALLOWED_SUBJECTS` | _(unset)_ | Comma-separated OIDC subject (`sub`) values allowed to sign in to `/mcp`. Others are refused and their `sub` is logged. Unset or empty allows any user the OAuth server signs in. Does not apply to `MCP_TOKEN` |
 
 ### Make targets
 
