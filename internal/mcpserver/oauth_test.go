@@ -93,7 +93,7 @@ func callMCP(h http.Handler, target, token string) *httptest.ResponseRecorder {
 
 func TestOAuth_TokenAccepted(t *testing.T) {
 	issuer := newFakeIssuer(t)
-	h := NewHandler(oauthConfig(issuer.URL), nil, nil)
+	h := NewHandler(oauthConfig(issuer.URL), nil, nil, nil)
 	for range 2 {
 		if w := callMCP(h, "/mcp", oauthToken); w.Code != http.StatusOK {
 			t.Fatalf("got %d, want 200; body %s", w.Code, w.Body)
@@ -125,7 +125,7 @@ func TestOAuth_TokenRejected(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			issuer := newFakeIssuer(t)
 			change(issuer)
-			h := NewHandler(oauthConfig(issuer.URL), nil, nil)
+			h := NewHandler(oauthConfig(issuer.URL), nil, nil, nil)
 			w := callMCP(h, "/mcp", oauthToken)
 			if w.Code != http.StatusUnauthorized {
 				t.Errorf("got %d, want 401", w.Code)
@@ -144,7 +144,7 @@ func TestOAuth_TokenRejected(t *testing.T) {
 
 func TestOAuth_RejectedWithoutAskingIssuer(t *testing.T) {
 	issuer := newFakeIssuer(t)
-	h := NewHandler(oauthConfig(issuer.URL), nil, nil)
+	h := NewHandler(oauthConfig(issuer.URL), nil, nil, nil)
 	for name, req := range map[string][2]string{
 		"no token":      {"/mcp", ""},
 		"query token":   {"/mcp?access_token=" + oauthToken, ""},
@@ -192,7 +192,7 @@ func TestOAuth_DiscoveryIssuerMustMatch(t *testing.T) {
 	issuer := newFakeIssuer(t)
 	other := httptest.NewServer(issuer.Config.Handler) // serves issuer's document
 	t.Cleanup(other.Close)
-	if w := callMCP(NewHandler(oauthConfig(other.URL), nil, nil), "/mcp", oauthToken); w.Code != http.StatusUnauthorized {
+	if w := callMCP(NewHandler(oauthConfig(other.URL), nil, nil, nil), "/mcp", oauthToken); w.Code != http.StatusUnauthorized {
 		t.Errorf("got %d, want 401", w.Code)
 	}
 }
@@ -225,7 +225,7 @@ func TestOAuth_AllowedSubjects(t *testing.T) {
 			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 			t.Cleanup(func() { slog.SetDefault(prev) })
 
-			h := NewHandler(cfg, nil, nil)
+			h := NewHandler(cfg, nil, nil, nil)
 			for range 2 { // a refusal must not be cached as accepted
 				if w := callMCP(h, "/mcp", oauthToken); w.Code != tt.want {
 					t.Errorf("got %d, want %d", w.Code, tt.want)
@@ -279,7 +279,7 @@ func TestOAuth_MCPPublicURL(t *testing.T) {
 				t.Errorf("resource: got %q, want %q", got.Resource, tt.wantResource)
 			}
 
-			h := NewHandler(cfg, nil, nil)
+			h := NewHandler(cfg, nil, nil, nil)
 			want := `Bearer resource_metadata="` + tt.wantMetadata + `"`
 			if got := callMCP(h, "/mcp", "").Header().Get("WWW-Authenticate"); got != want {
 				t.Errorf("WWW-Authenticate: got %q, want %q", got, want)

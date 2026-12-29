@@ -2,6 +2,7 @@ package mcpserver_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -23,7 +24,9 @@ import (
 type testServer struct {
 	t         *testing.T
 	meals     *store.MealStore
+	plans     *store.PlanStore
 	proposals *store.ProposalStore
+	db        *sql.DB
 	url       string
 }
 
@@ -40,10 +43,11 @@ func newTestServerWith(t *testing.T, cfg config.Config) *testServer {
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	meals := store.NewMealStore(database)
+	plans := store.NewPlanStore(database)
 	proposals := store.NewProposalStore(database)
-	srv := httptest.NewServer(mcpserver.NewHandler(cfg, meals, proposals))
+	srv := httptest.NewServer(mcpserver.NewHandler(cfg, meals, plans, proposals))
 	t.Cleanup(srv.Close)
-	return &testServer{t: t, meals: meals, proposals: proposals, url: srv.URL + "/mcp"}
+	return &testServer{t: t, meals: meals, plans: plans, proposals: proposals, db: database, url: srv.URL + "/mcp"}
 }
 
 func (s *testServer) create(meal models.Meal, sources ...models.Source) *models.Meal {

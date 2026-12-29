@@ -14,9 +14,10 @@ import (
 // NewHandler returns the MCP endpoint, protected by cfg.MCPToken and, when
 // configured, by OAuth access tokens. It responds 404 to everything when no
 // MCPToken is configured.
-func NewHandler(cfg config.Config, mealStore *store.MealStore, proposalStore *store.ProposalStore) http.Handler {
+func NewHandler(cfg config.Config, mealStore *store.MealStore, planStore *store.PlanStore, proposalStore *store.ProposalStore) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: "beili", Version: version.Version}, nil)
 	addReadTools(server, mealStore)
+	addPlanTools(server, planStore)
 	addWriteTools(server, cfg.PublicURL, mealStore, proposalStore)
 
 	// Stateless JSON responses survive restarts and proxies that buffer
