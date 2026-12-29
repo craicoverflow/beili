@@ -3,6 +3,10 @@
 ## Unreleased
 - Added: Claude can read the meal plan over MCP with `get_meal_plan`
 - Added: Claude can see how often and how recently each recipe was had with `get_meal_history`, to suggest meals you have not had lately
+- Added: Claude can see what the plan needs and what is already on the shared OurGroceries list with `preview_shopping_list`
+- Changed: the Shopping page now adds ingredients up across recipes
+- Changed: "Add to shopping list" writes amounts in one consistent form, such as "Olive oil (15ml)"
+- Fixed: items are no longer added to OurGroceries twice after an unclear failure, and requests to it now time out
 
 ## v1.17.x (current)
 
