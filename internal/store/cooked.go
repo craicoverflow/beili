@@ -45,7 +45,7 @@ func (s *MealStore) loadLastCooked(ctx context.Context, meals []models.Meal) err
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var mealID, cookedOn string

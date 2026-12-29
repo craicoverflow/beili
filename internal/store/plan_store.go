@@ -44,7 +44,7 @@ func (s *PlanStore) GetRange(ctx context.Context, start, end time.Time) ([]model
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var entries []models.MealPlanEntry
 	for rows.Next() {

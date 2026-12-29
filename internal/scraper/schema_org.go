@@ -125,7 +125,7 @@ func (s *SchemaOrgScraper) fetchCategoryMealTypes(ctx context.Context, rawURL st
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("page returned HTTP %d", resp.StatusCode)
 	}
@@ -176,7 +176,7 @@ func (s *SchemaOrgScraper) scrapeWithGoQuery(ctx context.Context, rawURL string)
 	if err != nil {
 		return nil, fmt.Errorf("fetch page: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("page returned HTTP %d", resp.StatusCode)

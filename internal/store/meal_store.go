@@ -77,7 +77,7 @@ func (s *MealStore) List(ctx context.Context, filters ListFilters) ([]models.Mea
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	meals, err := scanMeals(rows)
 	if err != nil {
@@ -126,7 +126,7 @@ func (s *MealStore) Page(ctx context.Context, filters ListFilters) ([]models.Mea
 	if err != nil {
 		return nil, false, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	meals, err := scanMeals(rows)
 	if err != nil {
@@ -324,13 +324,13 @@ func (s *MealStore) Update(ctx context.Context, meal *models.Meal, sources []mod
 		meal.ID,
 	)
 	if err != nil {
-		tx.Rollback()
+		_ = tx.Rollback()
 		return fmt.Errorf("update meal: %w", err)
 	}
 
 	// Replace all sources
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sources WHERE meal_id = ?`, meal.ID); err != nil {
-		tx.Rollback()
+		_ = tx.Rollback()
 		return fmt.Errorf("delete sources: %w", err)
 	}
 
@@ -340,7 +340,7 @@ func (s *MealStore) Update(ctx context.Context, meal *models.Meal, sources []mod
 		sources[i].MealID = meal.ID
 		sources[i].CreatedAt = now
 		if err := insertSource(ctx, tx, &sources[i]); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback()
 			return err
 		}
 	}
@@ -483,7 +483,7 @@ func (s *MealStore) loadSources(ctx context.Context, meals []models.Meal) error 
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var src models.Source
@@ -537,7 +537,7 @@ func (s *MealStore) loadRatings(ctx context.Context, meals []models.Meal, userID
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var mealID string

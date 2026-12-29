@@ -185,8 +185,8 @@ func (c *Client) login(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("ourgroceries sign-in: %w", err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
 	if resp.StatusCode >= 400 {
 		return fmt.Errorf("ourgroceries sign-in: status %d", resp.StatusCode)
 	}
@@ -209,7 +209,7 @@ func (c *Client) fetchTeamID(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("ourgroceries your-lists: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", err
@@ -238,7 +238,7 @@ func (c *Client) do(ctx context.Context, payload map[string]any) ([]byte, error)
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err

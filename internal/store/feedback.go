@@ -36,7 +36,7 @@ func (s *MealStore) ListFeedback(ctx context.Context, mealID string) ([]models.F
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	return scanFeedback(rows)
 }
 
@@ -56,7 +56,7 @@ func (s *MealStore) LineageFeedback(ctx context.Context, mealID string) ([]model
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	return scanFeedback(rows)
 }
 
@@ -115,7 +115,7 @@ func (s *MealStore) loadLineage(ctx context.Context, meals []models.Meal) error 
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var id, parentName string
@@ -143,7 +143,7 @@ func (s *MealStore) ListForks(ctx context.Context, parentID string) ([]models.Me
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var out []models.Meal
 	for rows.Next() {

@@ -34,9 +34,11 @@ func TestAnthropicStandardize(t *testing.T) {
 		var body struct {
 			Model string `json:"model"`
 		}
-		json.NewDecoder(r.Body).Decode(&body)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
 		gotModel = body.Model
-		w.Write([]byte(`{"content":[{"type":"text","text":"{\"ingredients\":[{\"qty\":2,\"unit\":\"cup\",\"name\":\"flour\",\"prep\":\"\"}],\"instructions\":[\"Mix.\"]}"}]}`))
+		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"{\"ingredients\":[{\"qty\":2,\"unit\":\"cup\",\"name\":\"flour\",\"prep\":\"\"}],\"instructions\":[\"Mix.\"]}"}]}`))
 	}))
 	defer srv.Close()
 

@@ -50,9 +50,11 @@ func TestAnthropicRevise_UsesItsOwnModel(t *testing.T) {
 		var body struct {
 			Model string `json:"model"`
 		}
-		json.NewDecoder(r.Body).Decode(&body)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
 		gotModel = body.Model
-		w.Write([]byte(`{"content":[{"type":"text","text":"{\"ingredients\":[{\"qty\":40,\"unit\":\"ml\",\"name\":\"soy sauce\",\"prep\":\"\"}],\"instructions\":[\"Simmer.\"],\"reasons\":[]}"}]}`))
+		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"{\"ingredients\":[{\"qty\":40,\"unit\":\"ml\",\"name\":\"soy sauce\",\"prep\":\"\"}],\"instructions\":[\"Simmer.\"],\"reasons\":[]}"}]}`))
 	}))
 	defer srv.Close()
 

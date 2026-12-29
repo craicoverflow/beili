@@ -31,7 +31,7 @@ func (s *ShoppingExtrasStore) ListForWeek(ctx context.Context, week string) ([]m
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var extras []models.ShoppingExtra
 	for rows.Next() {

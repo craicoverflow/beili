@@ -68,7 +68,7 @@ func (a *AnthropicProvider) complete(ctx context.Context, prompt string) (string
 	if err != nil {
 		return "", fmt.Errorf("anthropic request: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return "", fmt.Errorf("anthropic read: %w", err)
