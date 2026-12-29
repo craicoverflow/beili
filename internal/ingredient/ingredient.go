@@ -82,7 +82,7 @@ const minMetric = 0.1
 // IsAcceptedUnit reports whether unit is metric, a count unit or empty.
 func IsAcceptedUnit(unit string) bool {
 	u := strings.ToLower(strings.TrimSpace(unit))
-	return u == "" || acceptedMetricUnits[u] || countSingular(u) != ""
+	return u == "" || acceptedMetricUnits[u] || CountSingular(u) != ""
 }
 
 // Validate reports why p cannot be stored faithfully. Canonical silently
@@ -115,22 +115,32 @@ func Validate(p Parsed) error {
 	return nil
 }
 
-func countPlural(u string) string {
-	for s, p := range countUnits {
-		if u == s || u == p {
-			return p
-		}
-	}
-	return ""
+// CountPlural returns the plural of the count unit written as u, in either
+// form and any case, or "" if u is not a count unit.
+func CountPlural(u string) string {
+	return countUnits[CountSingular(u)]
 }
 
-func countSingular(u string) string {
+// CountSingular returns the singular of the count unit written as u, in either
+// form and any case, or "" if u is not a count unit.
+func CountSingular(u string) string {
+	u = strings.ToLower(u)
 	for s, p := range countUnits {
 		if u == s || u == p {
 			return s
 		}
 	}
 	return ""
+}
+
+// ToMetric converts qty of a weight or volume unit, in any case, into g or ml.
+// ok is false if unit is not one.
+func ToMetric(qty float64, unit string) (value float64, base string, ok bool) {
+	m, ok := toMetric[strings.ToLower(unit)]
+	if !ok {
+		return 0, "", false
+	}
+	return qty * m.factor, m.base, true
 }
 
 // Canonical builds the stored ingredient line from a parsed one.
@@ -158,10 +168,10 @@ func Canonical(p Parsed) string {
 		num, u := scaling.FormatMetric(p.Qty*m.factor, m.base)
 		return num + " " + u + " " + tail
 	}
-	if countSingular(unit) != "" {
-		w := countSingular(unit)
+	if CountSingular(unit) != "" {
+		w := CountSingular(unit)
 		if p.Qty > 1 {
-			w = countPlural(unit)
+			w = CountPlural(unit)
 		}
 		return trim(p.Qty) + " " + w + " " + tail
 	}
