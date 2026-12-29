@@ -144,7 +144,7 @@ type ListItem struct {
 }
 
 // GetList fetches the current items in a list. Like AddItems, it re-authenticates
-// once and retries if the session has expired.
+// once and retries, after any error: reading again does no harm.
 func (c *Client) GetList(ctx context.Context, listID string) ([]ListItem, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -158,7 +158,11 @@ func (c *Client) GetList(ctx context.Context, listID string) ([]ListItem, error)
 		if reauthErr := c.ensureAuth(ctx); reauthErr != nil {
 			return nil, err
 		}
-		return c.getList(ctx, listID)
+		items, err = c.getList(ctx, listID)
+		if err != nil {
+			c.authed = false // sign in afresh next time
+		}
+		return items, err
 	}
 	return items, nil
 }
@@ -173,11 +177,13 @@ func (c *Client) getList(ctx context.Context, listID string) ([]ListItem, error)
 	}
 
 	var resp struct {
-		List struct {
+		List *struct {
 			Items []struct {
 				Value      string `json:"value"`
 				Note       string `json:"note"`
 				CrossedOff bool   `json:"crossedOff"`
+				// Other clients report this is what the real list sends.
+				CrossedOffAt any `json:"crossedOffAt"`
 			} `json:"items"`
 		} `json:"list"`
 	}
@@ -185,11 +191,37 @@ func (c *Client) getList(ctx context.Context, listID string) ([]ListItem, error)
 		return nil, fmt.Errorf("ourgroceries getList: decode response: %w", err)
 	}
 
+	// Without this an odd reply would read as an empty list, and everything on
+	// it would be added again.
+	if resp.List == nil {
+		return nil, errors.New("ourgroceries getList: reply has no list")
+	}
+
 	items := make([]ListItem, 0, len(resp.List.Items))
 	for _, it := range resp.List.Items {
-		items = append(items, ListItem{Value: it.Value, Note: it.Note, CrossedOff: it.CrossedOff})
+		items = append(items, ListItem{Value: it.Value, Note: it.Note, CrossedOff: it.CrossedOff || isSet(it.CrossedOffAt)})
 	}
 	return items, nil
+}
+
+// isSet reports whether a decoded JSON value is present and not zero, null,
+// false or empty.
+func isSet(v any) bool {
+	switch v := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return v
+	case float64:
+		return v != 0
+	case string:
+		return v != "" && v != "0"
+	case []any:
+		return len(v) > 0
+	case map[string]any:
+		return len(v) > 0
+	}
+	return true
 }
 
 func (c *Client) ensureAuth(ctx context.Context) error {

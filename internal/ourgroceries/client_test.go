@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -339,5 +340,90 @@ func TestAddItemsRetryNotOnOtherBadReplies(t *testing.T) {
 				t.Errorf("redirect was followed %d times", got)
 			}
 		})
+	}
+}
+
+func TestGetListRecoversFromSignInRedirect(t *testing.T) {
+	fake, c := newFakeClient(t)
+	fake.SetList(ourgroceriestest.Item{Value: "Milk", Note: "2l", CrossedOff: true})
+	fake.FailReads(ourgroceriestest.Fault{Kind: ourgroceriestest.SignInRedirect})
+
+	items, err := c.GetList(context.Background(), "list-1")
+	if err != nil {
+		t.Fatalf("GetList: %v", err)
+	}
+	if want := []ListItem{{Value: "Milk", Note: "2l", CrossedOff: true}}; !slices.Equal(items, want) {
+		t.Errorf("items = %+v, want %+v", items, want)
+	}
+	if fake.Reads() != 2 || fake.SignIns() != 2 {
+		t.Errorf("reads = %d, sign-ins = %d, want 2 and 2", fake.Reads(), fake.SignIns())
+	}
+}
+
+func TestGetListRecoversOnTheNextCallAfterTwoFailures(t *testing.T) {
+	fake, c := newFakeClient(t)
+	fault := ourgroceriestest.Fault{Kind: ourgroceriestest.ServerError}
+	fake.FailReads(fault, fault)
+	ctx := context.Background()
+
+	if _, err := c.GetList(ctx, "list-1"); err == nil {
+		t.Fatal("GetList: want an error")
+	}
+	if got := fake.Reads(); got != 2 {
+		t.Errorf("reads = %d, want 2", got)
+	}
+	if _, err := c.GetList(ctx, "list-1"); err != nil {
+		t.Fatalf("next GetList: %v", err)
+	}
+	if got := fake.SignIns(); got != 3 {
+		t.Errorf("sign-ins = %d, want 3", got)
+	}
+}
+
+// rawListClient returns a client whose getList is answered with reply.
+func rawListClient(t *testing.T, reply string) *Client {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/your-lists/" && r.Method == http.MethodPost:
+			_, _ = w.Write([]byte(reply))
+		case r.URL.Path == "/your-lists/":
+			_, _ = w.Write([]byte(`var g_teamId = "team-42";`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return newTestClient(srv.URL)
+}
+
+func TestGetListRejectsAReplyWithoutAList(t *testing.T) {
+	for _, reply := range []string{`{}`, `{"list":null}`, `null`, `{"error":"nope"}`} {
+		if items, err := rawListClient(t, reply).GetList(context.Background(), "list-1"); err == nil {
+			t.Errorf("reply %s: items = %+v, want an error", reply, items)
+		}
+	}
+}
+
+func TestGetListReadsBothCrossedOffForms(t *testing.T) {
+	cases := map[string]bool{
+		`{}`:                               false,
+		`{"crossedOff":true}`:              true,
+		`{"crossedOff":false}`:             false,
+		`{"crossedOffAt":1700000000000}`:   true,
+		`{"crossedOffAt":"1700000000000"}`: true,
+		`{"crossedOffAt":0}`:               false,
+		`{"crossedOffAt":"0"}`:             false,
+		`{"crossedOffAt":null}`:            false,
+		`{"crossedOffAt":false}`:           false,
+		`{"crossedOffAt":""}`:              false,
+	}
+	for item, want := range cases {
+		items, err := rawListClient(t, `{"list":{"items":[`+item+`]}}`).GetList(context.Background(), "list-1")
+		if err != nil {
+			t.Errorf("item %s: %v", item, err)
+			continue
+		}
+		if len(items) != 1 || items[0].CrossedOff != want {
+			t.Errorf("item %s: got %+v, want CrossedOff=%v", item, items, want)
+		}
 	}
 }
