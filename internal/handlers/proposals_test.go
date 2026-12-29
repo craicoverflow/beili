@@ -18,6 +18,7 @@ import (
 	"github.com/craicoverflow/beili/internal/config"
 	appdb "github.com/craicoverflow/beili/internal/db"
 	"github.com/craicoverflow/beili/internal/models"
+	"github.com/craicoverflow/beili/internal/ourgroceries"
 	"github.com/craicoverflow/beili/internal/store"
 	"github.com/craicoverflow/beili/internal/templates/layout"
 )
@@ -31,6 +32,11 @@ type proposalFixture struct {
 
 func newProposalFixture(t *testing.T) *proposalFixture {
 	t.Helper()
+	return newProposalFixtureWith(t, config.Config{BasePath: "/base"}, nil)
+}
+
+func newProposalFixtureWith(t *testing.T, cfg config.Config, og *ourgroceries.Client) *proposalFixture {
+	t.Helper()
 	db, err := appdb.Open(t.TempDir())
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
@@ -38,7 +44,7 @@ func newProposalFixture(t *testing.T) *proposalFixture {
 	t.Cleanup(func() { _ = db.Close() })
 
 	f := &proposalFixture{db: db, meals: store.NewMealStore(db), proposals: store.NewProposalStore(db)}
-	h := NewProposalsHandler(f.proposals, f.meals, config.Config{BasePath: "/base"})
+	h := NewProposalsHandler(f.proposals, f.meals, store.NewPlanStore(db), og, cfg)
 	r := chi.NewRouter()
 	r.Get("/proposals", h.HandleList)
 	r.Get("/proposals/count", h.HandleCount)

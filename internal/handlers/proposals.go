@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/craicoverflow/beili/internal/auth"
 	"github.com/craicoverflow/beili/internal/config"
 	"github.com/craicoverflow/beili/internal/models"
+	"github.com/craicoverflow/beili/internal/ourgroceries"
 	"github.com/craicoverflow/beili/internal/store"
 	"github.com/craicoverflow/beili/internal/templates/layout"
 	"github.com/craicoverflow/beili/internal/templates/meals"
@@ -25,12 +25,16 @@ import (
 type ProposalsHandler struct {
 	proposalStore *store.ProposalStore
 	mealStore     *store.MealStore
+	planStore     *store.PlanStore
+	ogClient      *ourgroceries.Client // nil when not configured
 	cfg           config.Config
 }
 
-// NewProposalsHandler creates a ProposalsHandler.
-func NewProposalsHandler(proposalStore *store.ProposalStore, mealStore *store.MealStore, cfg config.Config) *ProposalsHandler {
-	return &ProposalsHandler{proposalStore: proposalStore, mealStore: mealStore, cfg: cfg}
+// NewProposalsHandler creates a ProposalsHandler. ogClient may be nil.
+func NewProposalsHandler(proposalStore *store.ProposalStore, mealStore *store.MealStore, planStore *store.PlanStore,
+	ogClient *ourgroceries.Client, cfg config.Config,
+) *ProposalsHandler {
+	return &ProposalsHandler{proposalStore: proposalStore, mealStore: mealStore, planStore: planStore, ogClient: ogClient, cfg: cfg}
 }
 
 // HandleList shows the pending proposals, newest first.
@@ -100,22 +104,6 @@ func shoppingName(p models.Proposal) string {
 	return name
 }
 
-func dateRange(p models.Proposal) (string, error) {
-	payload, err := p.ShoppingPayload()
-	if err != nil {
-		return "", err
-	}
-	start, err := time.Parse(time.DateOnly, payload.StartDate)
-	if err != nil {
-		return "", fmt.Errorf("start date: %w", err)
-	}
-	end, err := time.Parse(time.DateOnly, payload.EndDate)
-	if err != nil {
-		return "", fmt.Errorf("end date: %w", err)
-	}
-	return start.Format("2 Jan") + " – " + end.Format("2 Jan"), nil
-}
-
 // HandleCount renders the nav link to the pending list, or nothing when there
 // is nothing pending.
 // GET /proposals/count
@@ -174,7 +162,7 @@ func (h *ProposalsHandler) review(w http.ResponseWriter, r *http.Request, id str
 		return
 	}
 	if p.Kind == models.ProposalKindShopping {
-		h.renderReview(w, r, http.StatusOK, proposals.ShoppingReview(p.ID, shoppingName(*p), h.cfg.BasePath))
+		h.reviewShopping(w, r, *p)
 		return
 	}
 

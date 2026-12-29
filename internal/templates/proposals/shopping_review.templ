@@ -1,12 +1,140 @@
 package proposals
 
-// ShoppingReview shows a shopping proposal for the days in dateRange.
-templ ShoppingReview(id string, dateRange string, basePath string) {
+import (
+	"slices"
+	"strings"
+
+	"github.com/craicoverflow/beili/internal/shopping"
+)
+
+// ShoppingData is everything the shopping review page shows.
+type ShoppingData struct {
+	ID                      string
+	DateRange               string
+	Excluded                []string
+	MealsWithoutIngredients []string
+	PlanChanged             bool
+	// ListProblem says why the OurGroceries list could not be compared with,
+	// in which case there are no Lines.
+	ListProblem string
+	Lines       []shopping.Compared
+}
+
+// canAdd reports whether any line can be ticked.
+func (d ShoppingData) canAdd() bool {
+	return slices.ContainsFunc(d.Lines, func(c shopping.Compared) bool { return c.Status != shopping.StatusCovered })
+}
+
+// itemValue is what a ticked line posts. Approving splits it at the last "|"
+// and compares the amount with what is then to be added.
+func itemValue(c shopping.Compared) string {
+	return shopping.Key(c.Item.Name) + "|" + c.ToAdd.String()
+}
+
+// amounts sets what the plan needs beside what the list holds.
+func amounts(c shopping.Compared) string {
+	needed := c.Item.Needed.String()
+	if needed == "" {
+		needed = "no amount given"
+	} else {
+		needed = "Needed " + needed
+	}
+	onList := c.OnList.String()
+	if onList == "" {
+		return needed + ", on the list with no readable amount"
+	}
+	return needed + ", on the list " + onList
+}
+
+// ShoppingReview shows what a shopping proposal would add, worked out from the
+// plan and the list as they are now. Names come from recipes and from
+// OurGroceries, so they must only ever be rendered escaped.
+templ ShoppingReview(d ShoppingData, basePath string) {
 	<div class="max-w-2xl flex flex-col gap-4">
 		<div>
 			<h1 class="text-2xl font-bold text-ui-text">Shopping</h1>
-			<p class="text-sm text-ui-muted">{ dateRange }</p>
+			<p class="text-sm text-ui-muted">{ d.DateRange }</p>
 		</div>
+		if d.PlanChanged {
+			<div class={ warningClass } role="alert">
+				The plan has changed since this suggestion was made. The amounts below are from the plan as it is now.
+			</div>
+		}
+		if len(d.Excluded) > 0 {
+			<p class="text-sm text-ui-muted">Left out: { strings.Join(d.Excluded, ", ") }</p>
+		}
+		if len(d.MealsWithoutIngredients) > 0 {
+			<p class="text-sm text-ui-muted">No ingredients listed for: { strings.Join(d.MealsWithoutIngredients, ", ") }</p>
+		}
+		if d.ListProblem != "" {
+			<p class="text-sm text-ui-text" role="alert">{ d.ListProblem }</p>
+			<a
+				href={ templ.SafeURL(basePath + "/proposals/" + d.ID) }
+				hx-get={ basePath + "/proposals/" + d.ID }
+				hx-target="#main-content"
+				hx-swap="innerHTML"
+				class="text-sm text-accent hover:underline"
+			>Try again</a>
+		} else if d.canAdd() {
+			<form method="post" action={ templ.SafeURL(basePath + "/proposals/" + d.ID + "/shopping") }>
+				@shoppingLines(d.Lines)
+			</form>
+		} else {
+			<p class="text-sm text-ui-text">There is nothing left to add.</p>
+			if len(d.Lines) > 0 {
+				@shoppingLines(d.Lines)
+			}
+		}
+		@discardForm(d.ID, basePath)
+	</div>
+}
+
+templ shoppingLines(lines []shopping.Compared) {
+	<ul class="space-y-3 bg-surface-2 border border-ui-border-strong rounded-xl p-4">
+		for _, c := range lines {
+			<li>
+				if c.Status == shopping.StatusCovered {
+					<div class="min-w-0">
+						<span class="text-sm text-ui-muted">{ c.Item.Name }</span>
+						<span class="block text-xs text-ui-muted">Already on the list</span>
+						<span class="block text-xs text-ui-dim">{ strings.Join(c.Item.Meals, ", ") }</span>
+					</div>
+				} else {
+					<label class="flex items-start gap-2.5 cursor-pointer">
+						<input
+							type="checkbox"
+							name="item"
+							value={ itemValue(c) }
+							checked?={ c.Status != shopping.StatusCheck }
+							class="h-4 w-4 shrink-0 rounded border-ui-border-medium bg-surface-3 text-accent focus:ring-accent focus:ring-offset-0 cursor-pointer"
+						/>
+						<div class="min-w-0">
+							<span class="text-sm text-ui-text">{ c.Item.Name }</span>
+							switch c.Status {
+								case shopping.StatusCheck:
+									<span class="block text-xs text-ui-subtext">{ amounts(c) }: check this one</span>
+								case shopping.StatusTopUp:
+									<span class="block text-xs text-ui-subtext">Add { c.ToAdd.String() }</span>
+									<span class="block text-xs text-ui-muted">{ amounts(c) }</span>
+								default:
+									if c.ToAdd.String() != "" {
+										<span class="block text-xs text-ui-subtext">Add { c.ToAdd.String() }</span>
+									}
+							}
+							<span class="block text-xs text-ui-dim">{ strings.Join(c.Item.Meals, ", ") }</span>
+						</div>
+					</label>
+				}
+			</li>
+		}
+	</ul>
+}
+
+// UnreadableShopping is shown for a shopping proposal whose request cannot be
+// read: there is nothing left to do but discard it.
+templ UnreadableShopping(id string, basePath string) {
+	<div class="max-w-2xl flex flex-col gap-4">
+		<h1 class="text-2xl font-bold text-ui-text">Unreadable shopping list</h1>
 		@discardForm(id, basePath)
 	</div>
 }
