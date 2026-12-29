@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -77,8 +78,17 @@ func (h *ProposalsHandler) reviewShopping(w http.ResponseWriter, r *http.Request
 		h.unreadableShopping(p.ID, err)(w, r)
 		return
 	}
+	// The count is read before the list, so a send between the two leaves this
+	// page out of date and unable to repeat it.
+	sends := h.sendCount(p.ID)
 	now, err := h.currentShopping(r.Context(), *payload)
-	h.shoppingPage(p, *payload, now, err, "")(w, r)
+	h.shoppingPage(p, *payload, sends, now, err, "")(w, r)
+}
+
+func (h *ProposalsHandler) sendCount(id string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.sends[id]
 }
 
 func (h *ProposalsHandler) unreadableShopping(id string, err error) http.HandlerFunc {
@@ -89,13 +99,15 @@ func (h *ProposalsHandler) unreadableShopping(id string, err error) http.Handler
 }
 
 // shoppingPage answers with a proposal's page, built from what currentShopping
-// returned. notice says what an approval did or did not do. Every page answers
-// 200, as HTMX does not swap in an error response.
+// returned. Its form carries sends, the send count. notice says what an approval
+// did or did not do. Every page answers 200, as HTMX does not swap in an error
+// response.
 func (h *ProposalsHandler) shoppingPage(p models.Proposal, payload models.ShoppingProposalPayload,
-	now currentShopping, err error, notice string,
+	sends int, now currentShopping, err error, notice string,
 ) http.HandlerFunc {
 	data := proposals.ShoppingData{
 		ID:                      p.ID,
+		Sends:                   sends,
 		DateRange:               shoppingName(p),
 		Excluded:                payload.Exclude,
 		MealsWithoutIngredients: now.list.MealsWithoutIngredients,
@@ -153,21 +165,30 @@ func (h *ProposalsHandler) approveShopping(ctx context.Context, id string, form 
 		return h.unreadableShopping(id, err)
 	}
 
-	ticked := form["item"]
+	sends := h.sends[id]
 	now, err := h.currentShopping(ctx, *payload)
-	if len(ticked) == 0 {
-		return h.shoppingPage(*p, *payload, now, err,
-			"Nothing was sent. Tick at least one item, or discard the suggestion.")
+	refuse := func(notice string) http.HandlerFunc {
+		return h.shoppingPage(*p, *payload, sends, now, err, notice)
 	}
-	if err != nil {
-		return h.shoppingPage(*p, *payload, now, err, "")
+	ticked := form["item"]
+	switch shown, convErr := strconv.Atoi(form.Get("sends")); {
+	case convErr != nil || shown != sends:
+		return refuse("Nothing was sent. An earlier approval may already have added these items, " +
+			"so check OurGroceries before approving again.")
+	case len(ticked) == 0:
+		return refuse("Nothing was sent. Tick at least one item, or discard the suggestion.")
+	case err != nil:
+		return refuse("")
 	}
 	lines, ok := tickedLines(now.lines, ticked)
 	if !ok {
-		return h.shoppingPage(*p, *payload, now, nil,
-			"Nothing was sent: the items or amounts have changed since the page was shown. Check them and approve again.")
+		return refuse("Nothing was sent: the items or amounts have changed since the page was shown. " +
+			"Check them and approve again.")
 	}
 
+	// Counted before the send, so no page rendered until now can send again.
+	sends++
+	h.sends[id] = sends
 	// A browser that goes away from here on must not stop the list being read
 	// back, or the proposal being removed.
 	ctx = context.WithoutCancel(ctx)
@@ -186,13 +207,16 @@ func (h *ProposalsHandler) approveShopping(ctx context.Context, id string, form 
 			names[i] = shopping.Format(c.Item.Name, c.ToAdd)
 		}
 		slog.Error("shopping items not confirmed", "id", id, "items", len(missing))
-		return h.shoppingPage(*p, *payload, now, err, "Could not confirm that these were added: "+
+		return h.shoppingPage(*p, *payload, sends, now, err, "Could not confirm that these were added: "+
 			strings.Join(names, ", ")+". Check OurGroceries before approving again.")
 	}
 
 	if err := h.proposalStore.Delete(ctx, id); err != nil && !errors.Is(err, store.ErrProposalNotFound) {
-		// The items are on the list, so this is not a failed add.
+		// The items are on the list, so this is not a failed add. The count
+		// stays, as the proposal does.
 		slog.Error("remove approved shopping proposal", "id", id, "err", err)
+	} else {
+		delete(h.sends, id)
 	}
 	if !h.cfg.ShoppingList {
 		return h.redirect("/proposals")

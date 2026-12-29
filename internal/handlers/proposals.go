@@ -28,16 +28,24 @@ type ProposalsHandler struct {
 	mealStore     *store.MealStore
 	planStore     *store.PlanStore
 	ogClient      *ourgroceries.Client // nil when not configured
+	cfg           config.Config
+
 	// mu lets one shopping approval run at a time: Béilí is a single process.
-	mu  sync.Mutex
-	cfg config.Config
+	mu sync.Mutex
+	// sends counts, by proposal ID, the times its items have been sent. Only a
+	// page rendered with the current count may send, so neither a second tap nor
+	// an old tab repeats an add that could not be confirmed. Guarded by mu.
+	sends map[string]int
 }
 
 // NewProposalsHandler creates a ProposalsHandler. ogClient may be nil.
 func NewProposalsHandler(proposalStore *store.ProposalStore, mealStore *store.MealStore, planStore *store.PlanStore,
 	ogClient *ourgroceries.Client, cfg config.Config,
 ) *ProposalsHandler {
-	return &ProposalsHandler{proposalStore: proposalStore, mealStore: mealStore, planStore: planStore, ogClient: ogClient, cfg: cfg}
+	return &ProposalsHandler{
+		proposalStore: proposalStore, mealStore: mealStore, planStore: planStore, ogClient: ogClient, cfg: cfg,
+		sends: map[string]int{},
+	}
 }
 
 // HandleList shows the pending proposals, newest first.
@@ -128,12 +136,23 @@ func (h *ProposalsHandler) HandleCount(w http.ResponseWriter, r *http.Request) {
 // POST /proposals/{id}/discard
 func (h *ProposalsHandler) HandleDiscard(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	// Already gone (a double submit, say) is what the person asked for.
-	if err := h.proposalStore.Delete(r.Context(), id); err != nil && !errors.Is(err, store.ErrProposalNotFound) {
+	if err := h.discard(r.Context(), id); err != nil {
 		respondError(w, r, http.StatusInternalServerError, "failed to discard proposal", "id", id, "err", err)
 		return
 	}
 	http.Redirect(w, r, h.cfg.BasePath+"/proposals", http.StatusSeeOther)
+}
+
+// discard deletes a proposal. One already gone (after a double submit, say) is
+// what the person asked for. It waits for a shopping approval in progress.
+func (h *ProposalsHandler) discard(ctx context.Context, id string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.proposalStore.Delete(ctx, id); err != nil && !errors.Is(err, store.ErrProposalNotFound) {
+		return err
+	}
+	delete(h.sends, id)
+	return nil
 }
 
 // HandleReview shows what a proposal would change, for approval.

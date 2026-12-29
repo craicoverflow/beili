@@ -490,3 +490,135 @@ func TestShoppingProposalApproveConfirmation(t *testing.T) {
 		})
 	}
 }
+
+func TestShoppingProposalApproveSimultaneous(t *testing.T) {
+	tests := map[string]struct {
+		fault   ourgroceriestest.Fault
+		timeout time.Duration
+		status  int // of both requests
+		kept    bool
+	}{
+		"succeeds": {ourgroceriestest.Fault{}, normalTimeout, http.StatusSeeOther, false},
+		"fails":    {ourgroceriestest.Fault{Kind: ourgroceriestest.ServerError}, normalTimeout, http.StatusOK, true},
+		"times out": {
+			ourgroceriestest.Fault{Kind: ourgroceriestest.Hang}, hangTimeout, http.StatusOK, true,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := newShoppingApproveFixture(t, tt.timeout, true)
+			f.planned(t, "2026-03-02", "Curry", "5 onions")
+			p := f.proposeShopping(t, nil)
+			form := formOf(t, f.open(t, p.ID))
+			f.fake.FailInserts(tt.fault)
+
+			start := make(chan struct{})
+			results := make(chan *httptest.ResponseRecorder, 2)
+			for range 2 {
+				go func() {
+					<-start
+					results <- f.approveShopping(p.ID, form)
+				}()
+			}
+			close(start)
+			for range 2 {
+				if w := <-results; w.Code != tt.status {
+					t.Errorf("status %d, want %d: %s", w.Code, tt.status, w.Body)
+				}
+			}
+
+			if n := len(f.fake.Inserts()); n != 1 {
+				t.Errorf("%d inserts, want exactly 1", n)
+			}
+			if kept := f.pending(t) == 1; kept != tt.kept {
+				t.Errorf("proposal kept = %v, want %v", kept, tt.kept)
+			}
+		})
+	}
+}
+
+// sendCount is the count a page's form would post.
+func sendCount(t *testing.T, body string) string {
+	t.Helper()
+	m := sendsRe.FindStringSubmatch(body)
+	if m == nil {
+		t.Fatalf("page has no send count: %s", body)
+	}
+	return m[1]
+}
+
+const earlierSendNotice = "An earlier approval may already have added these items"
+
+func TestShoppingProposalApproveOutOfDateForm(t *testing.T) {
+	f := newShoppingApproveFixture(t, normalTimeout, true)
+	f.planned(t, "2026-03-02", "Curry", "5 onions")
+	p := f.proposeShopping(t, nil)
+	old := formOf(t, f.open(t, p.ID))
+	f.fake.FailInserts(ourgroceriestest.Fault{Kind: ourgroceriestest.ServerError})
+
+	failed := wantPage(t, f.approveShopping(p.ID, old), "Could not confirm")
+	if old.Get("sends") != "0" || sendCount(t, failed) != "1" {
+		t.Errorf("send counts %q then %q, want 0 then 1", old.Get("sends"), sendCount(t, failed))
+	}
+	if got := sendCount(t, f.open(t, p.ID)); got != "1" {
+		t.Errorf("reopened page has send count %q, want 1", got)
+	}
+
+	// The same items are still to be added, so only the count holds these back.
+	for name, sends := range map[string][]string{
+		"an old tab": {"0"}, "missing": nil, "not a number": {"one"}, "empty": {""}, "too new": {"2"},
+	} {
+		form := url.Values{"item": old["item"]}
+		if sends != nil {
+			form["sends"] = sends
+		}
+		body := wantPage(t, f.approveShopping(p.ID, form), earlierSendNotice, `value="onion|5"`)
+		if got := sendCount(t, body); got != "1" {
+			t.Errorf("%s: refused page has send count %q, want 1", name, got)
+		}
+		if n := len(f.fake.Inserts()); n != 1 {
+			t.Fatalf("%s: %d inserts, want the first only", name, n)
+		}
+	}
+
+	// The page shown after the failure can send.
+	wantRedirect(t, f.approveShopping(p.ID, formOf(t, failed)), "/base/shopping?view=list")
+	if n := len(f.fake.Inserts()); n != 2 {
+		t.Errorf("%d inserts, want 2", n)
+	}
+	if n := len(f.handler.sends); n != 0 {
+		t.Errorf("%d send counts kept after the proposal was removed", n)
+	}
+}
+
+// The count lives in memory: a page from before a restart is refused once.
+func TestShoppingProposalApproveAfterRestart(t *testing.T) {
+	f := newShoppingApproveFixture(t, normalTimeout, true)
+	f.planned(t, "2026-03-02", "Curry", "5 onions")
+	p := f.proposeShopping(t, nil)
+	form := formOf(t, f.open(t, p.ID))
+	form.Set("sends", "1")
+
+	body := wantPage(t, f.approveShopping(p.ID, form), earlierSendNotice)
+	if n := len(f.fake.Inserts()); n != 0 {
+		t.Fatalf("%d inserts, want none", n)
+	}
+	wantRedirect(t, f.approveShopping(p.ID, formOf(t, body)), "/base/shopping?view=list")
+}
+
+func TestShoppingProposalApproveDiscardForgetsCount(t *testing.T) {
+	f := newShoppingApproveFixture(t, normalTimeout, true)
+	f.planned(t, "2026-03-02", "Curry", "5 onions")
+	p := f.proposeShopping(t, nil)
+	f.fake.FailInserts(ourgroceriestest.Fault{Kind: ourgroceriestest.ServerError})
+	f.approveShopping(p.ID, formOf(t, f.open(t, p.ID)))
+	if len(f.handler.sends) != 1 {
+		t.Fatalf("send counts = %v, want one", f.handler.sends)
+	}
+
+	wantRedirect(t, f.do(http.MethodPost, "/proposals/"+p.ID+"/discard", false), "/base/proposals")
+
+	if len(f.handler.sends) != 0 {
+		t.Errorf("send counts after discard = %v", f.handler.sends)
+	}
+}

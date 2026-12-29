@@ -2,6 +2,7 @@ package proposals
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/craicoverflow/beili/internal/shopping"
@@ -9,7 +10,9 @@ import (
 
 // ShoppingData is everything the shopping review page shows.
 type ShoppingData struct {
-	ID                      string
+	ID string
+	// Sends is how often the items had been sent when the page was made.
+	Sends                   int
 	DateRange               string
 	Excluded                []string
 	MealsWithoutIngredients []string
@@ -82,6 +85,7 @@ templ ShoppingReview(d ShoppingData, basePath string) {
 			>Try again</a>
 		} else if d.canAdd() {
 			<form method="post" action={ templ.SafeURL(basePath + "/proposals/" + d.ID + "/shopping") } class="flex flex-col gap-4">
+				<input type="hidden" name="sends" value={ strconv.Itoa(d.Sends) }/>
 				@shoppingLines(d.Lines)
 				<div>
 					<button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 bg-accent hover:bg-accent-hover text-white text-sm font-semibold rounded-lg transition-colors">
