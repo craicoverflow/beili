@@ -105,7 +105,7 @@ func newHandler(
 	ogClient *ourgroceries.Client,
 ) http.Handler {
 	app := newAppRouter(cfg, mealStore, planStore, shoppingExtrasStore, proposalStore, aiProvider, reviser, ogClient)
-	mcpHandler := logWithoutQuery(middleware.Recoverer(mcpserver.NewHandler(cfg, mealStore, proposalStore)))
+	mcpHandler := logWithoutQuery(middleware.Recoverer(mcpserver.NewHandler(cfg, mealStore, planStore, proposalStore)))
 
 	metadataHandler := logWithoutQuery(mcpserver.NewResourceMetadataHandler(cfg))
 

@@ -1,5 +1,9 @@
 # Béilí Changelog
 
+## Unreleased
+- Added: Claude can read the meal plan over MCP with `get_meal_plan`
+- Added: Claude can see how often and how recently each recipe was had with `get_meal_history`, to suggest meals you have not had lately
+
 ## v1.17.x (current)
 
 ### v1.17.1
