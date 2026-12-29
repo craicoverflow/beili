@@ -72,12 +72,12 @@ func runMigrations(db *sql.DB) error {
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
 		applied[name] = true
 	}
-	rows.Close()
+	_ = rows.Close()
 
 	// Collect migration files sorted by name
 	entries, err := fs.ReadDir(migrationsFS, "migrations")
@@ -105,7 +105,7 @@ func runMigrations(db *sql.DB) error {
 		}
 
 		if _, err := tx.Exec(string(sql)); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback()
 			return fmt.Errorf("apply migration %s: %w", name, err)
 		}
 
@@ -113,7 +113,7 @@ func runMigrations(db *sql.DB) error {
 			`INSERT INTO schema_migrations(name, applied_at) VALUES (?, ?)`,
 			name, time.Now().UTC(),
 		); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback()
 			return fmt.Errorf("record migration %s: %w", name, err)
 		}
 

@@ -404,7 +404,7 @@ func (h *MealsHandler) HandleIngredientRow(w http.ResponseWriter, r *http.Reques
 
 	// Render inline — simple enough to not need a separate templ file
 	w.Header().Set("Content-Type", "text/html")
-	fmt.Fprintf(w, `<div class="flex items-center gap-2" id="ingredient-row-%d">
+	_, _ = fmt.Fprintf(w, `<div class="flex items-center gap-2" id="ingredient-row-%d">
 		<input type="text" name="ingredients" placeholder="Ingredient %d"
 			class="ingredient-input flex-1 bg-surface-3 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent" />
 		<button type="button" class="text-zinc-600 hover:text-red-400 transition-colors shrink-0"
@@ -422,7 +422,7 @@ func (h *MealsHandler) HandleInstructionRow(w http.ResponseWriter, r *http.Reque
 	idx, _ := strconv.Atoi(idxStr)
 
 	w.Header().Set("Content-Type", "text/html")
-	fmt.Fprintf(w, `<div class="flex items-start gap-2" id="instruction-row-%d">
+	_, _ = fmt.Fprintf(w, `<div class="flex items-start gap-2" id="instruction-row-%d">
 		<span class="mt-2.5 text-xs font-medium text-zinc-500 w-6 text-right shrink-0">%d.</span>
 		<textarea name="instructions" rows="2" placeholder="Step %d..."
 			class="instruction-input flex-1 bg-surface-3 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent resize-none"></textarea>

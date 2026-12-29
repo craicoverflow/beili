@@ -111,7 +111,7 @@ func TestParseServings(t *testing.T) {
 func TestGoQueryScraper_StandardPage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
-		w.Write([]byte(sampleRecipePage))
+		_, _ = w.Write([]byte(sampleRecipePage))
 	}))
 	defer srv.Close()
 
@@ -144,7 +144,7 @@ func TestGoQueryScraper_StandardPage(t *testing.T) {
 func TestGoQueryScraper_GraphPage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
-		w.Write([]byte(sampleGraphPage))
+		_, _ = w.Write([]byte(sampleGraphPage))
 	}))
 	defer srv.Close()
 
@@ -168,7 +168,7 @@ func TestGoQueryScraper_GraphPage(t *testing.T) {
 func TestGoQueryScraper_NoRecipe(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
-		w.Write([]byte(`<html><body><p>Just a regular page</p></body></html>`))
+		_, _ = w.Write([]byte(`<html><body><p>Just a regular page</p></body></html>`))
 	}))
 	defer srv.Close()
 
@@ -243,7 +243,7 @@ func TestGoQueryScraper_RecipeCategoryMapsToMealType(t *testing.T) {
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
-		w.Write([]byte(page))
+		_, _ = w.Write([]byte(page))
 	}))
 	defer srv.Close()
 
@@ -321,7 +321,7 @@ func TestGoQueryScraper_BBCGoodFoodLasagneFixture(t *testing.T) {
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
-		w.Write([]byte(page))
+		_, _ = w.Write([]byte(page))
 	}))
 	defer srv.Close()
 

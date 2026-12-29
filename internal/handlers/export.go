@@ -137,7 +137,7 @@ func (h *ExportHandler) HandleImport(w http.ResponseWriter, r *http.Request) {
 		respondError(w, r, http.StatusBadRequest, "no file uploaded")
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	data, err := io.ReadAll(file)
 	if err != nil {

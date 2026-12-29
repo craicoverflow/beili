@@ -33,7 +33,7 @@ func main() {
 		slog.Error("open database", "err", err)
 		os.Exit(1)
 	}
-	defer database.Close()
+	defer func() { _ = database.Close() }()
 
 	data, err := os.ReadFile(*seedFile)
 	if err != nil {

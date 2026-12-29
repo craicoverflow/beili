@@ -29,7 +29,7 @@ func TestAddItems(t *testing.T) {
 			http.SetCookie(w, &http.Cookie{Name: "ourgroceries-auth", Value: "session-xyz"})
 			w.WriteHeader(http.StatusOK)
 		case r.URL.Path == "/your-lists/" && r.Method == http.MethodGet:
-			w.Write([]byte(`<html><script>var g_teamId = "team-42";</script></html>`))
+			_, _ = w.Write([]byte(`<html><script>var g_teamId = "team-42";</script></html>`))
 		case r.URL.Path == "/your-lists/" && r.Method == http.MethodPost:
 			listHits++
 			body, _ := io.ReadAll(r.Body)
@@ -44,7 +44,7 @@ func TestAddItems(t *testing.T) {
 			gotCommand = payload.Command
 			gotTeamID = payload.TeamID
 			gotItems = payload.Items
-			w.Write([]byte(`{}`))
+			_, _ = w.Write([]byte(`{}`))
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 		}
@@ -106,18 +106,20 @@ func TestGetList(t *testing.T) {
 			http.SetCookie(w, &http.Cookie{Name: "ourgroceries-auth", Value: "session-xyz"})
 			w.WriteHeader(http.StatusOK)
 		case r.URL.Path == "/your-lists/" && r.Method == http.MethodGet:
-			w.Write([]byte(`var g_teamId = "team-42";`))
+			_, _ = w.Write([]byte(`var g_teamId = "team-42";`))
 		case r.URL.Path == "/your-lists/" && r.Method == http.MethodPost:
 			var payload struct {
 				Command string `json:"command"`
 				ListID  string `json:"listId"`
 			}
 			body, _ := io.ReadAll(r.Body)
-			json.Unmarshal(body, &payload)
+			if err := json.Unmarshal(body, &payload); err != nil {
+				t.Errorf("unmarshal payload: %v", err)
+			}
 			if payload.Command != "getList" || payload.ListID != "list-1" {
 				t.Errorf("unexpected payload: command=%q listId=%q", payload.Command, payload.ListID)
 			}
-			w.Write([]byte(`{"list":{"items":[
+			_, _ = w.Write([]byte(`{"list":{"items":[
 				{"value":"Mushrooms","note":"625g"},
 				{"value":"Milk","note":"2l","crossedOff":true}
 			]}}`))
@@ -151,14 +153,14 @@ func TestAddItemsReauthOnFailure(t *testing.T) {
 			http.SetCookie(w, &http.Cookie{Name: "ourgroceries-auth", Value: "session-xyz"})
 			w.WriteHeader(http.StatusOK)
 		case r.URL.Path == "/your-lists/" && r.Method == http.MethodGet:
-			w.Write([]byte(`var g_teamId = "team-42";`))
+			_, _ = w.Write([]byte(`var g_teamId = "team-42";`))
 		case r.URL.Path == "/your-lists/" && r.Method == http.MethodPost:
 			postAttempts++
 			if postAttempts == 1 {
 				w.WriteHeader(http.StatusUnauthorized) // simulate expired session
 				return
 			}
-			w.Write([]byte(`{}`))
+			_, _ = w.Write([]byte(`{}`))
 		}
 	}))
 	defer srv.Close()

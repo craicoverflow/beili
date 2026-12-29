@@ -17,7 +17,7 @@ func TestBuildShoppingGroups_ScalesToEntryServings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	ms := store.NewMealStore(db)
 	ctx := context.Background()
@@ -62,7 +62,7 @@ func TestBuildShoppingGroups_SkipsLeftovers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	ms := store.NewMealStore(db)
 	ctx := context.Background()

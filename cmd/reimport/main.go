@@ -58,7 +58,7 @@ func main() {
 	if err != nil {
 		fatal("open database", err)
 	}
-	defer database.Close()
+	defer func() { _ = database.Close() }()
 
 	ctx := context.Background()
 	mealStore := store.NewMealStore(database)
