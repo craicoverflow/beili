@@ -11,6 +11,7 @@ import (
 
 	"github.com/craicoverflow/beili/internal/config"
 	"github.com/craicoverflow/beili/internal/ourgroceries"
+	"github.com/craicoverflow/beili/internal/shopping"
 	"github.com/craicoverflow/beili/internal/store"
 )
 
@@ -88,7 +89,7 @@ func (h *ShoppingWebhookHandler) resolveItems(selected []string) []string {
 			// Atoi failed: not our "idx|raw" format (e.g. a legacy value that
 			// happens to contain a pipe) -- keep raw = sel, whole and unsplit.
 		}
-		items = append(items, formatShoppingItem(raw))
+		items = append(items, shopping.Format(shopping.ParseLine(raw)))
 	}
 	return items
 }

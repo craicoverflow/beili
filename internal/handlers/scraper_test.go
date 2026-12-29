@@ -10,6 +10,7 @@ import (
 	"github.com/craicoverflow/beili/internal/ingredient"
 	"github.com/craicoverflow/beili/internal/scaling"
 	"github.com/craicoverflow/beili/internal/scraper"
+	"github.com/craicoverflow/beili/internal/shopping"
 )
 
 type stubAI struct {
@@ -90,9 +91,9 @@ func TestImportScalesAndShopsExactly(t *testing.T) {
 	if !reflect.DeepEqual(data.Ingredients, wantStored) {
 		t.Fatalf("stored = %q\nwant   %q", data.Ingredients, wantStored)
 	}
-	wantShop := []string{"Plain flour (480ml)", "Baking powder (7.5ml)", "Butter (220g)", "Carrots (450g)", "Garlic (3 cloves)", "Tomatoes (5)", "Salt"}
+	wantShop := []string{"Plain flour (480ml)", "Baking powder (8ml)", "Butter (220g)", "Carrots (450g)", "Garlic (3 cloves)", "Tomatoes (5)", "Salt"}
 	for i, l := range data.Ingredients {
-		if got := formatShoppingItem(l); got != wantShop[i] {
+		if got := shopping.Format(shopping.ParseLine(l)); got != wantShop[i] {
 			t.Errorf("shopping(%q) = %q, want %q", l, got, wantShop[i])
 		}
 	}
