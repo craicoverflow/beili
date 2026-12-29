@@ -57,7 +57,7 @@ Open http://localhost:8080 — redirects to `/meals`.
 | `SUPERVISOR_TOKEN` | _(unset)_ | Set by HA; enables HA mode (port 8099, JSON logs) |
 | `INGRESS_PATH` | _(unset)_ | URL prefix injected by HA ingress proxy |
 | `MCP_TOKEN` | _(unset)_ | Bearer token that enables `/mcp`. At least 32 characters; generate one with `openssl rand -hex 32`. Unset or shorter, and `/mcp` returns 404 |
-| `PUBLIC_URL` | _(unset)_ | Public base URL (e.g. `https://beili.example.com`), used for the review links returned by `propose_edit` and `propose_import`, and required for OAuth sign-in |
+| `PUBLIC_URL` | _(unset)_ | Public base URL (e.g. `https://beili.example.com`), used for the review links returned by `propose_edit`, `propose_import` and `propose_shopping_items`, and required for OAuth sign-in |
 | `MCP_OAUTH_ISSUER` | _(unset)_ | Issuer URL of the OAuth server that signs users in to `/mcp` (e.g. `https://auth.example.com`) |
 | `MCP_OAUTH_CLIENT_ID` | _(unset)_ | OAuth client registered there for Béilí |
 | `MCP_OAUTH_CLIENT_SECRET` | _(unset)_ | That client's secret, in plain text. Sign-in is on only when all three `MCP_OAUTH_*` variables, `MCP_TOKEN` and `PUBLIC_URL` are set |
@@ -94,8 +94,8 @@ host if you run Béilí elsewhere.
 
 ## MCP server (Claude)
 
-With `MCP_TOKEN` set, Claude can work with your recipes, and read your meal
-plan and shopping list, through `/mcp`:
+With `MCP_TOKEN` set, Claude can work with your recipes, read your meal plan and
+suggest your shopping, through `/mcp`:
 
 | Tool | What it does |
 |---|---|
@@ -106,14 +106,22 @@ plan and shopping list, through `/mcp`:
 | `preview_shopping_list` | See what the plan needs and what is already on the OurGroceries list |
 | `propose_edit` | Suggest changes to a recipe |
 | `propose_import` | Suggest a new recipe |
+| `propose_shopping_items` | Suggest adding what the plan needs to the OurGroceries list |
 
-`preview_shopping_list` needs the shopping list feature: it is not offered when
-`FEATURE_SHOPPING_LIST=false`. Without OurGroceries it lists what the plan needs
-but cannot say what you already have.
+`preview_shopping_list` and `propose_shopping_items` need the shopping list
+feature: they are not offered when `FEATURE_SHOPPING_LIST=false`. Without
+OurGroceries the preview lists what the plan needs but cannot say what you already
+have, and nothing can be proposed.
 
 Claude cannot save anything itself. Every suggestion waits under **Pending** in
 Béilí until you approve or discard it. An edit can update the recipe or be saved
 as a new version; an import opens in the recipe form so you can correct it first.
+
+Nothing is sent to OurGroceries until you approve. The approval page works the
+items out again from the plan and the list as they are then, and you tick what to
+add; Claude can only leave ingredients out, not add items or choose amounts.
+Béilí reads the list back after sending, and if it cannot confirm an item it keeps
+the suggestion and tells you to check OurGroceries before trying again.
 
 The Home Assistant addon does not pass `MCP_TOKEN` through, so this is for
 standalone deployments.
