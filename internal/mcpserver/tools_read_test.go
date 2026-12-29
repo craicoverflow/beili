@@ -16,6 +16,7 @@ import (
 	"github.com/craicoverflow/beili/internal/db"
 	"github.com/craicoverflow/beili/internal/mcpserver"
 	"github.com/craicoverflow/beili/internal/models"
+	"github.com/craicoverflow/beili/internal/ourgroceries"
 	"github.com/craicoverflow/beili/internal/store"
 )
 
@@ -37,6 +38,12 @@ func newTestServer(t *testing.T) *testServer {
 
 func newTestServerWith(t *testing.T, cfg config.Config) *testServer {
 	t.Helper()
+	return newTestServerWithList(t, cfg, nil)
+}
+
+// newTestServerWithList also gives the server an OurGroceries client.
+func newTestServerWithList(t *testing.T, cfg config.Config, og *ourgroceries.Client) *testServer {
+	t.Helper()
 	database, err := db.Open(t.TempDir())
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
@@ -45,7 +52,7 @@ func newTestServerWith(t *testing.T, cfg config.Config) *testServer {
 	meals := store.NewMealStore(database)
 	plans := store.NewPlanStore(database)
 	proposals := store.NewProposalStore(database)
-	srv := httptest.NewServer(mcpserver.NewHandler(cfg, meals, plans, proposals))
+	srv := httptest.NewServer(mcpserver.NewHandler(cfg, meals, plans, proposals, og))
 	t.Cleanup(srv.Close)
 	return &testServer{t: t, meals: meals, plans: plans, proposals: proposals, db: database, url: srv.URL + "/mcp"}
 }

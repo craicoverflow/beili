@@ -27,7 +27,7 @@ func toolsListRequest(target string) *http.Request {
 }
 
 func TestNewHandler_NoTokenIsNotFound(t *testing.T) {
-	h := mcpserver.NewHandler(config.Config{}, nil, nil, nil)
+	h := mcpserver.NewHandler(config.Config{}, nil, nil, nil, nil)
 	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
 		// An empty bearer token must not match the empty configured one.
 		for _, authorization := range []string{"", "Bearer ", "Bearer " + testToken} {
@@ -46,7 +46,7 @@ func TestNewHandler_ValidTokenReachesMCP(t *testing.T) {
 	r := toolsListRequest("/mcp")
 	r.Header.Set("Authorization", "Bearer "+testToken)
 	w := httptest.NewRecorder()
-	mcpserver.NewHandler(config.Config{MCPToken: testToken}, nil, nil, nil).ServeHTTP(w, r)
+	mcpserver.NewHandler(config.Config{MCPToken: testToken}, nil, nil, nil, nil).ServeHTTP(w, r)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("status: got %d, want 200; body %s", w.Code, w.Body)
@@ -151,7 +151,7 @@ func TestConfigLoad_MCPToken(t *testing.T) {
 			}
 
 			w := httptest.NewRecorder()
-			mcpserver.NewHandler(cfg, nil, nil, nil).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/mcp", nil))
+			mcpserver.NewHandler(cfg, nil, nil, nil, nil).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/mcp", nil))
 			want := http.StatusNotFound
 			if tt.wantEnabled {
 				want = http.StatusUnauthorized
@@ -190,7 +190,7 @@ func TestToolsList(t *testing.T) {
 			} `json:"inputSchema"`
 		} `json:"tools"`
 	}
-	newTestServer(t).rpc("tools/list", map[string]any{}, &got)
+	newTestServerWith(t, config.Config{MCPToken: testToken, ShoppingList: true}).rpc("tools/list", map[string]any{}, &got)
 
 	type tool struct {
 		required []string
@@ -205,12 +205,13 @@ func TestToolsList(t *testing.T) {
 	}
 	// Exactly these: nothing may let a client approve or delete.
 	want := map[string]tool{
-		"list_recipes":     {nil, true},
-		"get_recipe":       {[]string{"id"}, true},
-		"get_meal_plan":    {nil, true},
-		"get_meal_history": {nil, true},
-		"propose_edit":     {[]string{"id", "summary"}, false},
-		"propose_import":   {[]string{"name", "servings", "ingredients", "instructions"}, false},
+		"list_recipes":          {nil, true},
+		"get_recipe":            {[]string{"id"}, true},
+		"get_meal_plan":         {nil, true},
+		"get_meal_history":      {nil, true},
+		"preview_shopping_list": {nil, true},
+		"propose_edit":          {[]string{"id", "summary"}, false},
+		"propose_import":        {[]string{"name", "servings", "ingredients", "instructions"}, false},
 	}
 	if !reflect.DeepEqual(tools, want) {
 		t.Errorf("tools: got %v, want %v", tools, want)

@@ -95,7 +95,7 @@ host if you run Béilí elsewhere.
 ## MCP server (Claude)
 
 With `MCP_TOKEN` set, Claude can work with your recipes, and read your meal
-plan, through `/mcp`:
+plan and shopping list, through `/mcp`:
 
 | Tool | What it does |
 |---|---|
@@ -103,8 +103,13 @@ plan, through `/mcp`:
 | `get_recipe` | Read one recipe in full |
 | `get_meal_plan` | Read the meal plan for a range of dates |
 | `get_meal_history` | See what has not been had lately |
+| `preview_shopping_list` | See what the plan needs and what is already on the OurGroceries list |
 | `propose_edit` | Suggest changes to a recipe |
 | `propose_import` | Suggest a new recipe |
+
+`preview_shopping_list` needs the shopping list feature: it is not offered when
+`FEATURE_SHOPPING_LIST=false`. Without OurGroceries it lists what the plan needs
+but cannot say what you already have.
 
 Claude cannot save anything itself. Every suggestion waits under **Pending** in
 Béilí until you approve or discard it. An edit can update the recipe or be saved
