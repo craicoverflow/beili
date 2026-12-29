@@ -36,7 +36,7 @@ func newFeedbackRouter(t *testing.T, reviser ai.Reviser) (http.Handler, *store.M
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 
 	s := store.NewMealStore(db)
 	meal := &models.Meal{

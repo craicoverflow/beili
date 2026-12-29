@@ -40,7 +40,7 @@ func main() {
 		slog.Error("open database", "err", err)
 		os.Exit(1)
 	}
-	defer database.Close()
+	defer func() { _ = database.Close() }()
 
 	mealStore := store.NewMealStore(database)
 	planStore := store.NewPlanStore(database)

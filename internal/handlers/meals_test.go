@@ -16,7 +16,7 @@ func listWithHeaders(t *testing.T, target string, headers map[string]string) *ht
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	h := NewMealsHandler(store.NewMealStore(db), config.Config{BasePath: "/ingress"})
 	req := httptest.NewRequest(http.MethodGet, target, nil)
