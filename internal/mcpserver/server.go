@@ -18,6 +18,7 @@ func NewHandler(cfg config.Config, mealStore *store.MealStore, planStore *store.
 	server := mcp.NewServer(&mcp.Implementation{Name: "beili", Version: version.Version}, nil)
 	addReadTools(server, mealStore)
 	addPlanTools(server, planStore)
+	addHistoryTools(server, mealStore)
 	addWriteTools(server, cfg.PublicURL, mealStore, proposalStore)
 
 	// Stateless JSON responses survive restarts and proxies that buffer

@@ -120,17 +120,12 @@ func listRecipes(ctx context.Context, mealStore *store.MealStore, in listRecipes
 		Query:    in.Query,
 		Category: in.Category,
 		MealType: in.MealType,
-		Limit:    in.Limit,
-		Offset:   max(in.Offset, 0),
 	}
+	filters.Limit, filters.Offset = clampPage(in.Limit, in.Offset)
 	if filters.Category == "" {
 		// The store reads "" as main only, which would silently hide recipes.
 		filters.Category = "all"
 	}
-	if filters.Limit <= 0 {
-		filters.Limit = defaultListLimit
-	}
-	filters.Limit = min(filters.Limit, maxListLimit)
 
 	meals, hasMore, err := mealStore.Page(ctx, filters)
 	if err != nil {
@@ -205,6 +200,14 @@ func getRecipe(ctx context.Context, mealStore *store.MealStore, id string) (reci
 		out.CookingNotes[i] = cookingNote{ID: f.ID, MealID: f.MealID, Body: f.Body, CreatedAt: f.CreatedAt}
 	}
 	return out, nil
+}
+
+// clampPage applies the default and maximum page size to a requested page.
+func clampPage(limit, offset int) (int, int) {
+	if limit <= 0 {
+		limit = defaultListLimit
+	}
+	return min(limit, maxListLimit), max(offset, 0)
 }
 
 // averageRating distinguishes "unrated" from a rating of zero.

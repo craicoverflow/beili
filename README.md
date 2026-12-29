@@ -94,12 +94,15 @@ host if you run Béilí elsewhere.
 
 ## MCP server (Claude)
 
-With `MCP_TOKEN` set, Claude can work with your recipes through `/mcp`:
+With `MCP_TOKEN` set, Claude can work with your recipes, and read your meal
+plan, through `/mcp`:
 
 | Tool | What it does |
 |---|---|
 | `list_recipes` | Search and list recipes |
 | `get_recipe` | Read one recipe in full |
+| `get_meal_plan` | Read the meal plan for a range of dates |
+| `get_meal_history` | See what has not been had lately |
 | `propose_edit` | Suggest changes to a recipe |
 | `propose_import` | Suggest a new recipe |
 
