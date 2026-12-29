@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/a-h/templ"
@@ -14,6 +15,7 @@ import (
 	"github.com/craicoverflow/beili/internal/auth"
 	"github.com/craicoverflow/beili/internal/config"
 	"github.com/craicoverflow/beili/internal/models"
+	"github.com/craicoverflow/beili/internal/ourgroceries"
 	"github.com/craicoverflow/beili/internal/store"
 	"github.com/craicoverflow/beili/internal/templates/layout"
 	"github.com/craicoverflow/beili/internal/templates/meals"
@@ -24,12 +26,26 @@ import (
 type ProposalsHandler struct {
 	proposalStore *store.ProposalStore
 	mealStore     *store.MealStore
+	planStore     *store.PlanStore
+	ogClient      *ourgroceries.Client // nil when not configured
 	cfg           config.Config
+
+	// mu lets one shopping approval run at a time: Béilí is a single process.
+	mu sync.Mutex
+	// sends counts, by proposal ID, the times its items have been sent. Only a
+	// page rendered with the current count may send, so neither a second tap nor
+	// an old tab repeats an add that could not be confirmed. Guarded by mu.
+	sends map[string]int
 }
 
-// NewProposalsHandler creates a ProposalsHandler.
-func NewProposalsHandler(proposalStore *store.ProposalStore, mealStore *store.MealStore, cfg config.Config) *ProposalsHandler {
-	return &ProposalsHandler{proposalStore: proposalStore, mealStore: mealStore, cfg: cfg}
+// NewProposalsHandler creates a ProposalsHandler. ogClient may be nil.
+func NewProposalsHandler(proposalStore *store.ProposalStore, mealStore *store.MealStore, planStore *store.PlanStore,
+	ogClient *ourgroceries.Client, cfg config.Config,
+) *ProposalsHandler {
+	return &ProposalsHandler{
+		proposalStore: proposalStore, mealStore: mealStore, planStore: planStore, ogClient: ogClient, cfg: cfg,
+		sends: map[string]int{},
+	}
 }
 
 // HandleList shows the pending proposals, newest first.
@@ -59,8 +75,9 @@ func (h *ProposalsHandler) HandleList(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// recipeName names the recipe a proposal is about. A deleted recipe or an
-// unreadable payload gets a placeholder, so the proposal can still be discarded.
+// recipeName names the recipe a proposal is about, or the date range of a
+// shopping proposal. A deleted recipe or an unreadable payload gets a
+// placeholder, so the proposal can still be discarded.
 func (h *ProposalsHandler) recipeName(ctx context.Context, p models.Proposal) (string, error) {
 	if p.Kind == models.ProposalKindImport {
 		payload, err := p.ImportPayload()
@@ -69,6 +86,9 @@ func (h *ProposalsHandler) recipeName(ctx context.Context, p models.Proposal) (s
 			return "Unreadable recipe", nil
 		}
 		return payload.Name, nil
+	}
+	if p.Kind == models.ProposalKindShopping {
+		return shoppingName(p), nil
 	}
 	const deleted = "Deleted recipe"
 	if p.MealID == nil {
@@ -82,6 +102,17 @@ func (h *ProposalsHandler) recipeName(ctx context.Context, p models.Proposal) (s
 		return "", err
 	}
 	return meal.Name, nil
+}
+
+// shoppingName names a shopping proposal by its date range, such as
+// "29 Dec – 4 Jan".
+func shoppingName(p models.Proposal) string {
+	name, err := dateRange(p)
+	if err != nil {
+		slog.Error("read shopping proposal", "id", p.ID, "err", err)
+		return "Unreadable shopping list"
+	}
+	return name
 }
 
 // HandleCount renders the nav link to the pending list, or nothing when there
@@ -105,12 +136,23 @@ func (h *ProposalsHandler) HandleCount(w http.ResponseWriter, r *http.Request) {
 // POST /proposals/{id}/discard
 func (h *ProposalsHandler) HandleDiscard(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	// Already gone (a double submit, say) is what the person asked for.
-	if err := h.proposalStore.Delete(r.Context(), id); err != nil && !errors.Is(err, store.ErrProposalNotFound) {
+	if err := h.discard(r.Context(), id); err != nil {
 		respondError(w, r, http.StatusInternalServerError, "failed to discard proposal", "id", id, "err", err)
 		return
 	}
 	http.Redirect(w, r, h.cfg.BasePath+"/proposals", http.StatusSeeOther)
+}
+
+// discard deletes a proposal. One already gone (after a double submit, say) is
+// what the person asked for. It waits for a shopping approval in progress.
+func (h *ProposalsHandler) discard(ctx context.Context, id string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.proposalStore.Delete(ctx, id); err != nil && !errors.Is(err, store.ErrProposalNotFound) {
+		return err
+	}
+	delete(h.sends, id)
+	return nil
 }
 
 // HandleReview shows what a proposal would change, for approval.
@@ -139,6 +181,10 @@ func (h *ProposalsHandler) review(w http.ResponseWriter, r *http.Request, id str
 		}
 		meal, sources := importedMeal(*payload)
 		h.renderImport(w, r, http.StatusOK, p.ID, &meal, sources, nil)
+		return
+	}
+	if p.Kind == models.ProposalKindShopping {
+		h.reviewShopping(w, r, *p)
 		return
 	}
 

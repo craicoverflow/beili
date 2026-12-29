@@ -22,7 +22,7 @@ func NewHandler(cfg config.Config, mealStore *store.MealStore, planStore *store.
 	addHistoryTools(server, mealStore)
 	addWriteTools(server, cfg.PublicURL, mealStore, proposalStore)
 	if cfg.ShoppingList {
-		addShoppingTools(server, cfg, planStore, mealStore, og)
+		addShoppingTools(server, cfg, planStore, mealStore, proposalStore, og)
 	}
 
 	// Stateless JSON responses survive restarts and proxies that buffer

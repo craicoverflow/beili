@@ -205,13 +205,14 @@ func TestToolsList(t *testing.T) {
 	}
 	// Exactly these: nothing may let a client approve or delete.
 	want := map[string]tool{
-		"list_recipes":          {nil, true},
-		"get_recipe":            {[]string{"id"}, true},
-		"get_meal_plan":         {nil, true},
-		"get_meal_history":      {nil, true},
-		"preview_shopping_list": {nil, true},
-		"propose_edit":          {[]string{"id", "summary"}, false},
-		"propose_import":        {[]string{"name", "servings", "ingredients", "instructions"}, false},
+		"list_recipes":           {nil, true},
+		"get_recipe":             {[]string{"id"}, true},
+		"get_meal_plan":          {nil, true},
+		"get_meal_history":       {nil, true},
+		"preview_shopping_list":  {nil, true},
+		"propose_edit":           {[]string{"id", "summary"}, false},
+		"propose_import":         {[]string{"name", "servings", "ingredients", "instructions"}, false},
+		"propose_shopping_items": {nil, false},
 	}
 	if !reflect.DeepEqual(tools, want) {
 		t.Errorf("tools: got %v, want %v", tools, want)

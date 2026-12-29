@@ -2,17 +2,22 @@ package proposals
 
 import "github.com/craicoverflow/beili/internal/models"
 
-// Item is one pending proposal and the name of the recipe it is about.
+// Item is one pending proposal and the name it is listed under: its recipe's, or
+// the date range of a shopping proposal.
 type Item struct {
 	Proposal models.Proposal
 	Name     string
 }
 
 func kindLabel(k models.ProposalKind) string {
-	if k == models.ProposalKindImport {
+	switch k {
+	case models.ProposalKindImport:
 		return "Import"
+	case models.ProposalKindShopping:
+		return "Shopping"
+	default:
+		return "Edit"
 	}
-	return "Edit"
 }
 
 // List shows the proposals awaiting review. Names and summaries come from an
