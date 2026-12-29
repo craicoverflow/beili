@@ -1,6 +1,7 @@
 package mcpserver_test
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/craicoverflow/beili/internal/models"
 	"github.com/craicoverflow/beili/internal/ourgroceries"
 	"github.com/craicoverflow/beili/internal/ourgroceries/ourgroceriestest"
+	"github.com/craicoverflow/beili/internal/store"
 )
 
 const (
@@ -224,8 +226,185 @@ func TestPreviewShoppingListAbsentWhenFeatureOff(t *testing.T) {
 		t.Fatal("no tools listed")
 	}
 	for _, tool := range got.Tools {
-		if tool.Name == "preview_shopping_list" {
-			t.Error("preview_shopping_list is listed with the shopping list feature off")
+		if tool.Name == "preview_shopping_list" || tool.Name == "propose_shopping_items" {
+			t.Errorf("%s is listed with the shopping list feature off", tool.Name)
 		}
+	}
+}
+
+const proposeShopping = "propose_shopping_items"
+
+func TestProposeShoppingItems(t *testing.T) {
+	s, fake := newShoppingServer(t)
+	s.planCurry(day(0))
+	onList := []ourgroceriestest.Item{{Value: "Onions (2)"}}
+	fake.SetList(onList...)
+
+	res := s.callTool(proposeShopping, map[string]any{"exclude": []string{"salt"}})
+	if res.IsError {
+		t.Fatalf("tool error: %+v", res.Content)
+	}
+	var out struct {
+		ID      string `json:"id"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(res.StructuredContent, &out); err != nil {
+		t.Fatal(err)
+	}
+	pending := s.pending()
+	if len(pending) != 1 || pending[0].ID != out.ID || pending[0].Kind != models.ProposalKindShopping {
+		t.Fatalf("pending = %+v, id %q", pending, out.ID)
+	}
+	if !strings.Contains(out.Message, "Pending") {
+		t.Errorf("message %q does not say where to review", out.Message)
+	}
+	got, err := pending[0].ShoppingPayload()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &models.ShoppingProposalPayload{
+		StartDate: day(0),
+		EndDate:   day(6),
+		Exclude:   []string{"salt"},
+		Items: []models.ShoppingProposalItem{
+			{Name: "Onions", Needed: "5"},
+			{Name: "Garlic", Needed: "2 cloves + 10g"},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("payload = %+v, want %+v", got, want)
+	}
+	if n := len(fake.Inserts()); n != 0 {
+		t.Errorf("sent %d inserts, want none", n)
+	}
+	if !reflect.DeepEqual(fake.List(), onList) {
+		t.Errorf("list changed: %+v", fake.List())
+	}
+}
+
+func TestProposeShoppingItemsReviewLink(t *testing.T) {
+	fake := ourgroceriestest.New()
+	t.Cleanup(fake.Close)
+	cfg := shoppingConfig()
+	cfg.PublicURL = "https://beili.example.com"
+	s := newTestServerWithList(t, cfg, ourgroceries.NewWithBaseURL(fake.URL, ogEmail, ogPassword, 5*time.Second))
+	s.planCurry(day(0))
+
+	res := s.callTool(proposeShopping, map[string]any{})
+	pending := s.pending()
+	if res.IsError || len(pending) != 1 {
+		t.Fatalf("result %+v, pending %+v", res, pending)
+	}
+	if want := "https://beili.example.com/proposals/" + pending[0].ID; !strings.Contains(string(res.StructuredContent), want) {
+		t.Errorf("no review link %q: %s", want, res.StructuredContent)
+	}
+}
+
+func TestProposeShoppingItemsRefused(t *testing.T) {
+	plain := func(args map[string]any, list ...ourgroceriestest.Item) func(t *testing.T) (*testServer, map[string]any) {
+		return func(t *testing.T) (*testServer, map[string]any) {
+			s, fake := newShoppingServer(t)
+			s.planCurry(day(0))
+			fake.SetList(list...)
+			t.Cleanup(func() {
+				if n := len(fake.Inserts()); n != 0 {
+					t.Errorf("sent %d inserts, want none", n)
+				}
+			})
+			return s, args
+		}
+	}
+	tests := map[string]struct {
+		setup func(t *testing.T) (*testServer, map[string]any)
+		want  []string
+		logs  bool
+	}{
+		"unknown exclude": {
+			setup: plain(map[string]any{"exclude": []string{"salt", "Milk", "Bread"}}),
+			want:  []string{`"Milk"`, `"Bread"`},
+		},
+		"32 days": {
+			setup: plain(map[string]any{"start_date": day(0), "end_date": day(31)}),
+			want:  []string{"31"},
+		},
+		"all excluded": {
+			setup: plain(map[string]any{"exclude": []string{"onion", "garlic", "salt"}}),
+			want:  []string{"nothing to add"},
+		},
+		"all covered": {
+			setup: plain(map[string]any{},
+				ourgroceriestest.Item{Value: "9 onions"},
+				ourgroceriestest.Item{Value: "Garlic (9 cloves + 90g)"},
+				ourgroceriestest.Item{Value: "Salt"}),
+			want: []string{"nothing to add"},
+		},
+		"unreadable list": {
+			setup: func(t *testing.T) (*testServer, map[string]any) {
+				s, fake := newShoppingServer(t)
+				s.planCurry(day(0))
+				// The client reads once more after a failure.
+				fault := ourgroceriestest.Fault{Kind: ourgroceriestest.ServerError}
+				fake.FailReads(fault, fault)
+				return s, map[string]any{}
+			},
+			want: []string{"could not be read"},
+			logs: true,
+		},
+		"not configured": {
+			setup: func(t *testing.T) (*testServer, map[string]any) {
+				s := newTestServerWith(t, config.Config{MCPToken: testToken, ShoppingList: true})
+				s.planCurry(day(0))
+				return s, map[string]any{}
+			},
+			want: []string{"not set up"},
+		},
+		"too many pending": {
+			setup: func(t *testing.T) (*testServer, map[string]any) {
+				s, args := plain(map[string]any{})(t)
+				for range store.MaxPendingProposals {
+					p := &models.Proposal{Kind: models.ProposalKindImport, Payload: `{}`}
+					if err := s.proposals.Create(context.Background(), p); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return s, args
+			},
+			want: []string{"already waiting"},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			logs := captureSlog(t)
+			s, args := tt.setup(t)
+			before := len(s.pending())
+
+			res := s.callTool(proposeShopping, args)
+			if !res.IsError {
+				t.Fatalf("no tool error: %s", res.StructuredContent)
+			}
+			text := string(res.StructuredContent)
+			for _, c := range res.Content {
+				text += c.Text
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(text, want) {
+					t.Errorf("error %q lacks %q", text, want)
+				}
+			}
+			for _, secret := range []string{ogEmail, ogPassword, "http", "127.0.0.1", "getList", "500"} {
+				if strings.Contains(text, secret) {
+					t.Errorf("result contains %q: %s", secret, text)
+				}
+			}
+			if after := len(s.pending()); after != before {
+				t.Errorf("pending went from %d to %d", before, after)
+			}
+			if logged := strings.Contains(logs.String(), "mcp propose_shopping_items"); logged != tt.logs {
+				t.Errorf("error logged: %v, want %v; logs %s", logged, tt.logs, logs)
+			}
+			if strings.Contains(logs.String(), ogPassword) {
+				t.Errorf("password logged: %s", logs)
+			}
+		})
 	}
 }

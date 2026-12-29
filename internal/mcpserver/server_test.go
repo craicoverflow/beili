@@ -212,6 +212,7 @@ func TestToolsList(t *testing.T) {
 		"preview_shopping_list": {nil, true},
 		"propose_edit":          {[]string{"id", "summary"}, false},
 		"propose_import":        {[]string{"name", "servings", "ingredients", "instructions"}, false},
+		"propose_shopping_items": {nil, false},
 	}
 	if !reflect.DeepEqual(tools, want) {
 		t.Errorf("tools: got %v, want %v", tools, want)
