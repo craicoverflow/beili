@@ -3,9 +3,11 @@ package ourgroceries
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -208,5 +210,134 @@ func TestRequestsTimeOut(t *testing.T) {
 	}
 	if ctx.Err() != nil {
 		t.Fatal("AddItems returned only when the context expired")
+	}
+}
+
+var eggs = []Item{{Value: "Eggs"}}
+
+func TestAddItemsRetryNeverRepeatsAnAddThatMightHaveWorked(t *testing.T) {
+	kinds := map[string]ourgroceriestest.Failure{
+		"500":                ourgroceriestest.ServerError,
+		"dropped connection": ourgroceriestest.DropConnection,
+		"timeout":            ourgroceriestest.Hang,
+	}
+	for name, kind := range kinds {
+		for _, applied := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s applied=%v", name, applied), func(t *testing.T) {
+				fake, c := newFakeClient(t)
+				ctx := context.Background()
+				// Sign in first, so the failure is on a reused connection.
+				if err := c.AddItems(ctx, "list-1", []Item{{Value: "Milk"}}); err != nil {
+					t.Fatalf("first AddItems: %v", err)
+				}
+				fake.FailInserts(ourgroceriestest.Fault{Kind: kind, Applied: applied})
+
+				if err := c.AddItems(ctx, "list-1", eggs); err == nil {
+					t.Fatal("AddItems: want an error")
+				}
+				if got := len(fake.Inserts()) - 1; got != 1 {
+					t.Errorf("inserts for the failed add = %d, want 1", got)
+				}
+				if err := c.AddItems(ctx, "list-1", eggs); err != nil {
+					t.Fatalf("next AddItems: %v", err)
+				}
+				if got := fake.SignIns(); got != 2 {
+					t.Errorf("sign-ins = %d, want 2 (the next call signs in again)", got)
+				}
+			})
+		}
+	}
+}
+
+var noSessionFaults = map[string]ourgroceriestest.Failure{
+	"401":                 ourgroceriestest.Unauthorized,
+	"403":                 ourgroceriestest.Forbidden,
+	"redirect to sign-in": ourgroceriestest.SignInRedirect,
+}
+
+func TestAddItemsRetryOnceWithoutASession(t *testing.T) {
+	for name, kind := range noSessionFaults {
+		t.Run(name, func(t *testing.T) {
+			fake, c := newFakeClient(t)
+			fake.FailInserts(ourgroceriestest.Fault{Kind: kind})
+
+			if err := c.AddItems(context.Background(), "list-1", eggs); err != nil {
+				t.Fatalf("AddItems: %v", err)
+			}
+			if got := len(fake.Inserts()); got != 2 {
+				t.Errorf("inserts = %d, want 2", got)
+			}
+			if got := fake.SignIns(); got != 2 {
+				t.Errorf("sign-ins = %d, want 2", got)
+			}
+			if got := len(fake.List()); got != 1 {
+				t.Errorf("list has %d items, want 1", got)
+			}
+		})
+	}
+}
+
+func TestAddItemsRetryGivesUpAfterTheSecondRefusal(t *testing.T) {
+	for name, kind := range noSessionFaults {
+		t.Run(name, func(t *testing.T) {
+			fake, c := newFakeClient(t)
+			fault := ourgroceriestest.Fault{Kind: kind}
+			fake.FailInserts(fault, fault)
+			ctx := context.Background()
+
+			if err := c.AddItems(ctx, "list-1", eggs); err == nil {
+				t.Fatal("AddItems: want an error")
+			}
+			if got := len(fake.Inserts()); got != 2 {
+				t.Errorf("inserts = %d, want 2", got)
+			}
+			if err := c.AddItems(ctx, "list-1", eggs); err != nil {
+				t.Fatalf("next AddItems: %v", err)
+			}
+			if got := fake.SignIns(); got != 3 {
+				t.Errorf("sign-ins = %d, want 3 (the next call signs in again)", got)
+			}
+		})
+	}
+}
+
+// Failures the fake cannot produce: some other redirect, and a reply cut short.
+func TestAddItemsRetryNotOnOtherBadReplies(t *testing.T) {
+	replies := map[string]http.HandlerFunc{
+		"redirect elsewhere": func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+		},
+		"unreadable body": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Length", "100")
+			_, _ = w.Write([]byte(`{`))
+		},
+	}
+	for name, reply := range replies {
+		t.Run(name, func(t *testing.T) {
+			var inserts, elsewhere atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/your-lists/" && r.Method == http.MethodPost:
+					inserts.Add(1)
+					reply(w, r)
+				case r.URL.Path == "/elsewhere":
+					elsewhere.Add(1)
+				case r.URL.Path == "/your-lists/":
+					_, _ = w.Write([]byte(`var g_teamId = "team-42";`))
+				}
+			}))
+			defer srv.Close()
+
+			c := newTestClient(srv.URL)
+			if err := c.AddItems(context.Background(), "list-1", eggs); err == nil {
+				t.Fatal("AddItems: want an error")
+			}
+			if got := inserts.Load(); got != 1 {
+				t.Errorf("inserts = %d, want 1", got)
+			}
+			if got := elsewhere.Load(); got != 0 {
+				t.Errorf("redirect was followed %d times", got)
+			}
+		})
 	}
 }
