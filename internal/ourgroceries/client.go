@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,13 +18,21 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 )
 
-const defaultBaseURL = "https://www.ourgroceries.com"
+const (
+	defaultBaseURL = "https://www.ourgroceries.com"
+	defaultTimeout = 15 * time.Second
+)
 
 // teamIDRe extracts the team id embedded in the your-lists page HTML, e.g.
 // `g_teamId = "abc123";`.
 var teamIDRe = regexp.MustCompile(`g_teamId = "(.*?)";`)
+
+// errNoSession means OurGroceries clearly refused a command for lack of a
+// session, so the command did nothing.
+var errNoSession = errors.New("not signed in")
 
 // Item is a single shopping-list entry. Note carries metadata (quantity, form)
 // that the downstream Tesco basket builder uses to match a product.
@@ -47,18 +56,39 @@ type Client struct {
 // New returns a Client authenticating with the given OurGroceries credentials.
 // Login is lazy — it happens on the first command.
 func New(email, password string) *Client {
+	return NewWithBaseURL(defaultBaseURL, email, password, defaultTimeout)
+}
+
+// NewWithBaseURL is New against another server, with timeout bounding each HTTP
+// request. It exists so tests can reach a fake server.
+func NewWithBaseURL(baseURL, email, password string, timeout time.Duration) *Client {
 	jar, _ := cookiejar.New(nil)
 	return &Client{
-		baseURL:  defaultBaseURL,
+		baseURL:  baseURL,
 		email:    email,
 		password: password,
-		http:     &http.Client{Jar: jar},
+		http:     &http.Client{Jar: jar, Timeout: timeout, CheckRedirect: checkRedirect},
 	}
 }
 
+// checkRedirect hands a redirected command back to do, because following it to
+// the sign-in page would turn a refused command into a 200. Sign-in and the
+// your-lists page follow redirects as usual.
+func checkRedirect(_ *http.Request, via []*http.Request) error {
+	if via[0].Method == http.MethodPost && via[0].URL.Path == "/your-lists/" {
+		return http.ErrUseLastResponse
+	}
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return nil
+}
+
 // AddItems adds items to the given list in a single insertItems command. Items
-// with an empty Value are skipped; an empty resulting batch is a no-op. If the
-// command fails (e.g. an expired session) it re-authenticates once and retries.
+// with an empty Value are skipped; an empty resulting batch is a no-op.
+//
+// The add is sent a second time only if the first was refused for lack of a
+// session. After any other failure it might have worked, so it is not repeated.
 func (c *Client) AddItems(ctx context.Context, listID string, items []Item) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -92,16 +122,17 @@ func (c *Client) AddItems(ctx context.Context, listID string, items []Item) erro
 	if err := c.ensureAuth(ctx); err != nil {
 		return err
 	}
-	if err := send(); err != nil {
-		// The session may have expired since we last authenticated; drop it,
-		// re-authenticate once and retry before giving up.
+	err := send()
+	if errors.Is(err, errNoSession) {
 		c.authed = false
-		if reauthErr := c.ensureAuth(ctx); reauthErr != nil {
-			return err
+		if err = c.ensureAuth(ctx); err == nil {
+			err = send()
 		}
-		return send()
 	}
-	return nil
+	if err != nil {
+		c.authed = false // sign in afresh next time
+	}
+	return err
 }
 
 // ListItem is a single entry read back from a list. CrossedOff reflects whether
@@ -113,7 +144,7 @@ type ListItem struct {
 }
 
 // GetList fetches the current items in a list. Like AddItems, it re-authenticates
-// once and retries if the session has expired.
+// once and retries, after any error: reading again does no harm.
 func (c *Client) GetList(ctx context.Context, listID string) ([]ListItem, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -127,7 +158,11 @@ func (c *Client) GetList(ctx context.Context, listID string) ([]ListItem, error)
 		if reauthErr := c.ensureAuth(ctx); reauthErr != nil {
 			return nil, err
 		}
-		return c.getList(ctx, listID)
+		items, err = c.getList(ctx, listID)
+		if err != nil {
+			c.authed = false // sign in afresh next time
+		}
+		return items, err
 	}
 	return items, nil
 }
@@ -142,11 +177,13 @@ func (c *Client) getList(ctx context.Context, listID string) ([]ListItem, error)
 	}
 
 	var resp struct {
-		List struct {
+		List *struct {
 			Items []struct {
 				Value      string `json:"value"`
 				Note       string `json:"note"`
 				CrossedOff bool   `json:"crossedOff"`
+				// Other clients report this is what the real list sends.
+				CrossedOffAt any `json:"crossedOffAt"`
 			} `json:"items"`
 		} `json:"list"`
 	}
@@ -154,11 +191,37 @@ func (c *Client) getList(ctx context.Context, listID string) ([]ListItem, error)
 		return nil, fmt.Errorf("ourgroceries getList: decode response: %w", err)
 	}
 
+	// Without this an odd reply would read as an empty list, and everything on
+	// it would be added again.
+	if resp.List == nil {
+		return nil, errors.New("ourgroceries getList: reply has no list")
+	}
+
 	items := make([]ListItem, 0, len(resp.List.Items))
 	for _, it := range resp.List.Items {
-		items = append(items, ListItem{Value: it.Value, Note: it.Note, CrossedOff: it.CrossedOff})
+		items = append(items, ListItem{Value: it.Value, Note: it.Note, CrossedOff: it.CrossedOff || isSet(it.CrossedOffAt)})
 	}
 	return items, nil
+}
+
+// isSet reports whether a decoded JSON value is present and not zero, null,
+// false or empty.
+func isSet(v any) bool {
+	switch v := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return v
+	case float64:
+		return v != 0
+	case string:
+		return v != "" && v != "0"
+	case []any:
+		return len(v) > 0
+	case map[string]any:
+		return len(v) > 0
+	}
+	return true
 }
 
 func (c *Client) ensureAuth(ctx context.Context) error {
@@ -239,12 +302,23 @@ func (c *Client) do(ctx context.Context, payload map[string]any) ([]byte, error)
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
+	if noSession(resp) {
+		return nil, fmt.Errorf("ourgroceries command %v: status %d: %w", payload["command"], resp.StatusCode, errNoSession)
 	}
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("ourgroceries command %v: status %d", payload["command"], resp.StatusCode)
 	}
-	return respBody, nil
+	return io.ReadAll(resp.Body)
+}
+
+// noSession reports whether resp refuses a command for lack of a session.
+func noSession(resp *http.Response) bool {
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
+		return true
+	case resp.StatusCode >= 300 && resp.StatusCode < 400:
+		to, err := resp.Location()
+		return err == nil && strings.TrimSuffix(to.Path, "/") == "/sign-in"
+	}
+	return false
 }
