@@ -7,7 +7,7 @@ import "strings"
 // for comparing only, never for display: "berry" and "berries" are both
 // "berri".
 func Key(name string) string {
-	words := strings.Fields(strings.ToLower(trimPrep(name)))
+	words := strings.Fields(strings.ToLower(dropPrep(name)))
 	if len(words) == 0 {
 		return ""
 	}
@@ -18,8 +18,8 @@ func Key(name string) string {
 // stem takes a word and its plural to the same text without having to know
 // which of the two it was given.
 func stem(w string) string {
-	// "swiss", "hummus" and "anis" end in an s that is not a plural.
-	for _, suffix := range []string{"ss", "us", "is"} {
+	// "swiss" and "hummus" end in an s that is not a plural.
+	for _, suffix := range []string{"ss", "us"} {
 		if strings.HasSuffix(w, suffix) {
 			return w
 		}

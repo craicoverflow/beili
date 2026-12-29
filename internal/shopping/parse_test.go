@@ -139,3 +139,14 @@ func TestParseAmount(t *testing.T) {
 		}
 	}
 }
+
+func TestParseLineFractionsAddUpAfterConversion(t *testing.T) {
+	_, a := ParseLine("⅔ l stock")
+	var total Amount
+	for range 6 {
+		total = total.add(a[0])
+	}
+	if got := total.String(); got != "4l" {
+		t.Errorf("6 x %v = %q, want 4l", a, got)
+	}
+}

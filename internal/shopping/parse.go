@@ -41,10 +41,7 @@ func ParseLine(line string) (name string, amount Amount) {
 	s := strings.TrimSpace(line)
 	q, rest, ok := scanQuantity(s, skipBracket)
 	if !ok {
-		if name = trimPrep(s); name == "" {
-			name = s
-		}
-		return capitalise(name), nil
+		return capitalise(dropPrep(s)), nil
 	}
 	name = trimPrep(ofRe.ReplaceAllString(strings.TrimSpace(rest), ""))
 	if name == "" {
@@ -178,7 +175,7 @@ func scanNumber(s string) (float64, string, bool) {
 	if math.IsInf(v, 0) || math.IsNaN(v) {
 		return 0, "", false
 	}
-	return snap(v), s[len(m[0]):], true
+	return v, s[len(m[0]):], true
 }
 
 // scanWord reads the next whole word, which may be a unit. It returns "" if
@@ -220,6 +217,15 @@ func skipBracket(s string) string {
 	}
 	if _, after, ok := strings.Cut(t, ")"); ok {
 		return after
+	}
+	return s
+}
+
+// dropPrep is trimPrep for text that must stay a name: if nothing would be
+// left, as with "(optional) salt", it is all kept.
+func dropPrep(s string) string {
+	if name := trimPrep(s); name != "" {
+		return name
 	}
 	return s
 }
