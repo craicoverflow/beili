@@ -135,3 +135,37 @@ func TestIsAcceptedUnit(t *testing.T) {
 		}
 	}
 }
+
+func TestToMetric(t *testing.T) {
+	for _, tt := range []struct {
+		qty   float64
+		unit  string
+		value float64
+		base  string
+		ok    bool
+	}{
+		{1, "tbsp", 15, "ml", true},
+		{2, "Cups", 480, "ml", true},
+		{1.5, "kg", 1500, "g", true},
+		{1, "fl oz", 30, "ml", true},
+		{1, "clove", 0, "", false},
+		{1, "", 0, "", false},
+	} {
+		value, base, ok := ToMetric(tt.qty, tt.unit)
+		if value != tt.value || base != tt.base || ok != tt.ok {
+			t.Errorf("ToMetric(%v, %q) = %v, %q, %v", tt.qty, tt.unit, value, base, ok)
+		}
+	}
+}
+
+func TestCountUnitForms(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"clove": {"clove", "cloves"}, "Cloves": {"clove", "cloves"},
+		"bunches": {"bunch", "bunches"}, "pinch": {"pinch", "pinches"},
+		"onion": {"", ""},
+	} {
+		if got := [2]string{CountSingular(in), CountPlural(in)}; got != want {
+			t.Errorf("%q = %q, want %q", in, got, want)
+		}
+	}
+}
