@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	appdb "github.com/craicoverflow/beili/internal/db"
 	"github.com/craicoverflow/beili/internal/models"
 	"github.com/craicoverflow/beili/internal/store"
 )
@@ -539,5 +541,190 @@ func TestProposalApprove_Concurrent(t *testing.T) {
 		if approved != 1 {
 			t.Fatalf("round %d: approved %d times", round, approved)
 		}
+	}
+}
+
+func TestProposal_ShoppingRoundTrip(t *testing.T) {
+	s := store.NewProposalStore(openTestDB(t))
+	ctx := context.Background()
+
+	want := &models.ShoppingProposalPayload{
+		StartDate: "2026-12-29",
+		EndDate:   "2027-01-04",
+		Exclude:   []string{"salt"},
+		Items: []models.ShoppingProposalItem{
+			{Name: "Beef", Needed: "1.5kg"},
+			{Name: "Eggs"},
+		},
+	}
+	p := &models.Proposal{Kind: models.ProposalKindShopping}
+	if err := p.SetPayload(want); err != nil {
+		t.Fatalf("SetPayload: %v", err)
+	}
+	for _, key := range []string{`"start_date"`, `"end_date"`, `"exclude"`, `"items"`, `"name"`, `"needed"`} {
+		if !strings.Contains(p.Payload, key) {
+			t.Errorf("payload lacks %s: %s", key, p.Payload)
+		}
+	}
+	if err := s.Create(ctx, p); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	got, err := s.GetByID(ctx, p.ID)
+	if err != nil {
+		t.Fatalf("GetByID: %v", err)
+	}
+	if got.Kind != models.ProposalKindShopping || got.MealID != nil || got.BaseUpdatedAt != nil {
+		t.Errorf("got %+v", got)
+	}
+	payload, err := got.ShoppingPayload()
+	if err != nil {
+		t.Fatalf("ShoppingPayload: %v", err)
+	}
+	if !reflect.DeepEqual(payload, want) {
+		t.Errorf("payload = %+v, want %+v", payload, want)
+	}
+	if _, err := got.ImportPayload(); err == nil {
+		t.Error("ImportPayload on a shopping proposal should fail")
+	}
+
+	if err := s.Delete(ctx, p.ID); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if _, err := s.GetByID(ctx, p.ID); !errors.Is(err, store.ErrProposalNotFound) {
+		t.Errorf("GetByID after delete: %v", err)
+	}
+}
+
+func TestProposal_UnknownKindRejected(t *testing.T) {
+	s := store.NewProposalStore(openTestDB(t))
+	ctx := context.Background()
+
+	err := s.Create(ctx, &models.Proposal{Kind: "delete", Payload: `{}`})
+	if err == nil || !strings.Contains(err.Error(), "CHECK constraint") {
+		t.Errorf("Create with an unknown kind: %v, want a CHECK constraint error", err)
+	}
+}
+
+// storedProposals returns every column of every proposal as SQLite holds it,
+// type and all, in rowid order.
+func storedProposals(t *testing.T, db *sql.DB) []string {
+	t.Helper()
+	rows, err := db.Query(`SELECT concat_ws('|', quote(id), quote(kind), quote(meal_id), quote(base_updated_at),
+		quote(summary), quote(payload), quote(created_at)) FROM proposals ORDER BY rowid`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []string
+	for rows.Next() {
+		var row string
+		if err := rows.Scan(&row); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func proposalIDs(t *testing.T, s *store.ProposalStore) []string {
+	t.Helper()
+	list, err := s.List(context.Background())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	ids := make([]string, len(list))
+	for i, p := range list {
+		ids[i] = p.ID
+	}
+	return ids
+}
+
+func TestShoppingProposalsMigration(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := appdb.Open(dir)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	// Put the database back as it was before the upgrade.
+	before011, err := os.ReadFile("../db/migrations/011_proposals.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`DROP TABLE proposals`,
+		string(before011),
+		`DELETE FROM schema_migrations WHERE name = '012_shopping_proposals.sql'`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+
+	meals, proposals := store.NewMealStore(db), store.NewProposalStore(db)
+	meal := &models.Meal{Name: "Stew"}
+	if err := meals.Create(ctx, meal, nil); err != nil {
+		t.Fatalf("Create meal: %v", err)
+	}
+	edit := &models.Proposal{
+		Kind: models.ProposalKindEdit, MealID: &meal.ID, BaseUpdatedAt: &meal.UpdatedAt,
+		Summary: "rename", Payload: `{"name":"Beef stew"}`,
+	}
+	imp := newImportProposal("new one")
+	for _, p := range []*models.Proposal{edit, imp} {
+		if err := proposals.Create(ctx, p); err != nil {
+			t.Fatalf("Create %s proposal: %v", p.Kind, err)
+		}
+	}
+	// A tie, so only the rowid order decides which the Pending list shows first.
+	if _, err := db.Exec(`UPDATE proposals SET created_at = ?`, edit.CreatedAt); err != nil {
+		t.Fatal(err)
+	}
+	stored, listed := storedProposals(t, db), proposalIDs(t, proposals)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err = appdb.Open(dir)
+	if err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	proposals = store.NewProposalStore(db)
+
+	if got := storedProposals(t, db); !reflect.DeepEqual(got, stored) {
+		t.Errorf("stored rows changed:\ngot  %q\nwant %q", got, stored)
+	}
+	if got := proposalIDs(t, proposals); !reflect.DeepEqual(got, listed) {
+		t.Errorf("list order = %v, want %v", got, listed)
+	}
+	var indexed int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master
+		WHERE type = 'index' AND name = 'idx_proposals_created_at' AND tbl_name = 'proposals'`).Scan(&indexed); err != nil {
+		t.Fatal(err)
+	}
+	if indexed != 1 {
+		t.Error("idx_proposals_created_at was not recreated")
+	}
+	if err := proposals.Create(ctx, &models.Proposal{Kind: models.ProposalKindShopping, Payload: `{}`}); err != nil {
+		t.Errorf("Create shopping proposal after the upgrade: %v", err)
+	}
+
+	updated, err := proposals.ApproveEditUpdate(ctx, edit.ID, meal.UpdatedAt)
+	if err != nil {
+		t.Fatalf("ApproveEditUpdate: %v", err)
+	}
+	if updated.Name != "Beef stew" {
+		t.Errorf("updated name = %q", updated.Name)
+	}
+	if err := proposals.ApproveImport(ctx, imp.ID, &models.Meal{Name: "Pilau"}, nil); err != nil {
+		t.Errorf("ApproveImport: %v", err)
 	}
 }

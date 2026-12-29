@@ -14,6 +14,8 @@ const (
 	ProposalKindEdit ProposalKind = "edit"
 	// ProposalKindImport adds a new meal.
 	ProposalKindImport ProposalKind = "import"
+	// ProposalKindShopping adds the plan's ingredients to the shopping list.
+	ProposalKindShopping ProposalKind = "shopping"
 )
 
 // Proposal is a change waiting for a person to approve or reject it.
@@ -25,8 +27,8 @@ type Proposal struct {
 	MealID        *string
 	BaseUpdatedAt *time.Time
 	Summary       string
-	// Payload is JSON: an EditProposalPayload or ImportProposalPayload
-	// according to Kind.
+	// Payload is JSON: an EditProposalPayload, ImportProposalPayload or
+	// ShoppingProposalPayload according to Kind.
 	Payload   string
 	CreatedAt time.Time
 }
@@ -54,6 +56,15 @@ func (p *Proposal) EditPayload() (*EditProposalPayload, error) {
 func (p *Proposal) ImportPayload() (*ImportProposalPayload, error) {
 	var v ImportProposalPayload
 	if err := p.unmarshalPayload(ProposalKindImport, &v); err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+// ShoppingPayload unmarshals the payload of a shopping proposal.
+func (p *Proposal) ShoppingPayload() (*ShoppingProposalPayload, error) {
+	var v ShoppingProposalPayload
+	if err := p.unmarshalPayload(ProposalKindShopping, &v); err != nil {
 		return nil, err
 	}
 	return &v, nil
@@ -103,6 +114,26 @@ type ImportProposalPayload struct {
 	ImageURL     string          `json:"image_url,omitempty"`
 	Notes        string          `json:"notes,omitempty"`
 	Sources      ProposalSources `json:"sources,omitempty"`
+}
+
+// ShoppingProposalPayload holds the request for a shopping list. What to buy
+// is worked out again from the plan when the proposal is reviewed.
+type ShoppingProposalPayload struct {
+	// StartDate and EndDate are the first and last day covered, as YYYY-MM-DD.
+	StartDate string `json:"start_date"`
+	EndDate   string `json:"end_date"`
+	// Exclude names the ingredients to leave out.
+	Exclude []string `json:"exclude,omitempty"`
+	// Items is the combined list as it was, after the exclusions. It is only
+	// for telling whether the plan has changed, never for deciding what to buy.
+	Items []ShoppingProposalItem `json:"items"`
+}
+
+// ShoppingProposalItem is one line of the combined list.
+type ShoppingProposalItem struct {
+	Name string `json:"name"`
+	// Needed is the amount as written, such as "1.5kg", and may be empty.
+	Needed string `json:"needed"`
 }
 
 // ProposalSources is a []Source that serialises only what a proposer supplies,
