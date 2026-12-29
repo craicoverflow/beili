@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/a-h/templ"
@@ -27,7 +28,9 @@ type ProposalsHandler struct {
 	mealStore     *store.MealStore
 	planStore     *store.PlanStore
 	ogClient      *ourgroceries.Client // nil when not configured
-	cfg           config.Config
+	// mu lets one shopping approval run at a time: Béilí is a single process.
+	mu  sync.Mutex
+	cfg config.Config
 }
 
 // NewProposalsHandler creates a ProposalsHandler. ogClient may be nil.

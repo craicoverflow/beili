@@ -274,6 +274,7 @@ func newAppRouter(
 	r.Post("/proposals/{id}/update", proposalsHandler.HandleUpdate)
 	r.Post("/proposals/{id}/fork", proposalsHandler.HandleFork)
 	r.Post("/proposals/{id}/import", proposalsHandler.HandleImport)
+	r.Post("/proposals/{id}/shopping", proposalsHandler.HandleShoppingApprove)
 	r.Post("/proposals/{id}/discard", proposalsHandler.HandleDiscard)
 
 	// Meal plan calendar

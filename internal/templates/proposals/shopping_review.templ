@@ -14,6 +14,8 @@ type ShoppingData struct {
 	Excluded                []string
 	MealsWithoutIngredients []string
 	PlanChanged             bool
+	// Notice says what an approval did or did not do.
+	Notice string
 	// ListProblem says why the OurGroceries list could not be compared with,
 	// in which case there are no Lines.
 	ListProblem string
@@ -55,6 +57,9 @@ templ ShoppingReview(d ShoppingData, basePath string) {
 			<h1 class="text-2xl font-bold text-ui-text">Shopping</h1>
 			<p class="text-sm text-ui-muted">{ d.DateRange }</p>
 		</div>
+		if d.Notice != "" {
+			<div class={ warningClass } role="alert">{ d.Notice }</div>
+		}
 		if d.PlanChanged {
 			<div class={ warningClass } role="alert">
 				The plan has changed since this suggestion was made. The amounts below are from the plan as it is now.
@@ -76,8 +81,13 @@ templ ShoppingReview(d ShoppingData, basePath string) {
 				class="text-sm text-accent hover:underline"
 			>Try again</a>
 		} else if d.canAdd() {
-			<form method="post" action={ templ.SafeURL(basePath + "/proposals/" + d.ID + "/shopping") }>
+			<form method="post" action={ templ.SafeURL(basePath + "/proposals/" + d.ID + "/shopping") } class="flex flex-col gap-4">
 				@shoppingLines(d.Lines)
+				<div>
+					<button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 bg-accent hover:bg-accent-hover text-white text-sm font-semibold rounded-lg transition-colors">
+						Add to OurGroceries
+					</button>
+				</div>
 			</form>
 		} else {
 			<p class="text-sm text-ui-text">There is nothing left to add.</p>

@@ -239,3 +239,21 @@ func TestMCP_TokenNeverLogged(t *testing.T) {
 		t.Errorf("token leaked into logs: %s", got)
 	}
 }
+
+// The handler tests build their own router, so only this shows the app has the
+// route.
+func TestShoppingApprovalIsRouted(t *testing.T) {
+	database, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("open test db: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	h := newHandler(config.Config{}, store.NewMealStore(database), store.NewPlanStore(database),
+		store.NewShoppingExtrasStore(database), store.NewProposalStore(database), nil, nil, nil)
+
+	w := serve(h, httptest.NewRequest(http.MethodPost, "/proposals/gone/shopping", nil))
+
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/proposals" {
+		t.Errorf("status %d, location %q; want 303 to /proposals", w.Code, w.Header().Get("Location"))
+	}
+}

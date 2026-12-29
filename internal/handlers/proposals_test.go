@@ -25,6 +25,7 @@ import (
 
 type proposalFixture struct {
 	router    http.Handler
+	handler   *ProposalsHandler
 	db        *sql.DB
 	meals     *store.MealStore
 	proposals *store.ProposalStore
@@ -53,7 +54,8 @@ func newProposalFixtureWith(t *testing.T, cfg config.Config, og *ourgroceries.Cl
 	r.Post("/proposals/{id}/update", h.HandleUpdate)
 	r.Post("/proposals/{id}/fork", h.HandleFork)
 	r.Post("/proposals/{id}/import", h.HandleImport)
-	f.router = r
+	r.Post("/proposals/{id}/shopping", h.HandleShoppingApprove)
+	f.router, f.handler = r, h
 	return f
 }
 
