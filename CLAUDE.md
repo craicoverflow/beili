@@ -12,7 +12,7 @@ App runs at http://localhost:8080 by default.
 
 **No CGO**: Uses `modernc.org/sqlite` (pure Go). Do not introduce CGO dependencies.
 
-**Releases**: Before pushing, bump the version in `addon/config.yaml` and create a matching git tag (e.g. `v1.1.2`). The Dockerfile clones by tag — a missing tag breaks HA builds.
+**Releases**: Run `scripts/release.sh x.y.z` from a clean, up-to-date `main` (no `make` needed; works on the homelab server and macOS). It bumps `addon/config.yaml`, creates the matching tag, pushes the image, then pushes to GitHub. The add-on Dockerfile clones by tag — a missing tag breaks HA builds.
 
 **Serving scaling**: two layers, keep them separate. Gemini normalises recipes once at import/save (to `BASE_SERVINGS`, metric units). The +/− control on the meal detail page calls `GET /meals/{id}/scale`, which uses the deterministic scaler in `internal/scaling` (heavily tested) and re-renders via HTMX OOB swaps — never reintroduce client-side JS quantity parsing.
 
