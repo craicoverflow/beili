@@ -2,6 +2,8 @@ package components
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/craicoverflow/beili/internal/models"
 	"github.com/craicoverflow/beili/internal/scraper"
 )
@@ -13,32 +15,32 @@ templ ScrapedPreview(data *scraper.RecipeData, importURL string, basePath string
 	if data.Name != "" {
 		<input id="name" name="name" type="text" value={ data.Name } hx-swap-oob="true"
 			placeholder="e.g. Spaghetti Carbonara"
-			class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"/>
+			class="field"/>
 	}
 	if data.Description != "" {
 		<textarea id="description" name="description" rows="2" hx-swap-oob="true"
 			placeholder="Brief description of the dish..."
-			class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent resize-none">{ data.Description }</textarea>
+			class="field">{ data.Description }</textarea>
 	}
 	if data.Cuisine != "" {
 		<input id="cuisine" name="cuisine" type="text" value={ data.Cuisine } hx-swap-oob="true"
 			placeholder="e.g. Italian, Thai..."
-			class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"/>
+			class="field"/>
 	}
 	if data.PrepTime != nil {
 		<input id="prep_time" name="prep_time" type="number" min="0" value={ fmt.Sprintf("%d", *data.PrepTime) } hx-swap-oob="true"
 			placeholder="15"
-			class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"/>
+			class="field"/>
 	}
 	if data.CookTime != nil {
 		<input id="cook_time" name="cook_time" type="number" min="0" value={ fmt.Sprintf("%d", *data.CookTime) } hx-swap-oob="true"
 			placeholder="30"
-			class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"/>
+			class="field"/>
 	}
 	if data.Servings != nil {
 		<input id="servings" name="servings" type="number" min="1" value={ fmt.Sprintf("%d", *data.Servings) } hx-swap-oob="true"
 			placeholder="4"
-			class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"/>
+			class="field"/>
 	}
 	if data.ImageURL != "" {
 		<input id="image_url" name="image_url" type="hidden" value={ data.ImageURL } hx-swap-oob="true"/>
@@ -57,25 +59,23 @@ templ ScrapedPreview(data *scraper.RecipeData, importURL string, basePath string
 
 	if importURL != "" {
 		<div id="sources-list" hx-swap-oob="true" class="space-y-3 mb-2">
-			<div class="source-row border border-ui-border rounded-lg p-4 space-y-3" id="source-row-0">
+			<div class="source-row card p-4 space-y-3" id="source-row-0">
 				<div class="flex items-center justify-between">
 					<span class="text-sm font-medium text-ui-subtext">Source 1</span>
 					<button
 						type="button"
-						class="text-ui-dim hover:text-red-400 transition-colors"
+						class="icon-btn -mr-2 text-ui-muted"
 						onclick="document.getElementById('source-row-0').remove();renumberSources()"
 						aria-label="Remove source"
 					>
-						<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-							<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-						</svg>
+						@Icon("close", "h-5 w-5")
 					</button>
 				</div>
 				<div>
-					<label class="block text-xs text-ui-muted mb-1">Type</label>
+					<label class="field-label">Type</label>
 					<select
 						name="source_type_0"
-						class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+						class="field"
 						hx-post={ basePath + "/components/source-type-fields" }
 						hx-trigger="change"
 						hx-target="#source-type-fields-0"
@@ -92,69 +92,69 @@ templ ScrapedPreview(data *scraper.RecipeData, importURL string, basePath string
 					if data.VideoKind == "instagram" {
 						<div class="space-y-3">
 							<div>
-								<label class="block text-xs text-ui-muted mb-1">Instagram URL</label>
+								<label class="field-label">Instagram URL</label>
 								<input
 									type="url"
 									name="source_url_0"
 									value={ importURL }
 									placeholder="https://www.instagram.com/p/... or /reel/..."
-									class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+									class="field"
 								/>
 							</div>
 							<div>
-								<label class="block text-xs text-ui-muted mb-1">Post title (optional)</label>
+								<label class="field-label">Post title (optional)</label>
 								<input
 									type="text"
 									name="source_title_0"
 									value={ data.Name }
 									placeholder="Post or reel title"
-									class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+									class="field"
 								/>
 							</div>
 						</div>
 					} else if data.VideoKind == "youtube" {
 						<div class="space-y-3">
 							<div>
-								<label class="block text-xs text-ui-muted mb-1">YouTube URL</label>
+								<label class="field-label">YouTube URL</label>
 								<input
 									type="url"
 									name="source_url_0"
 									value={ importURL }
 									placeholder="https://youtube.com/watch?v=..."
-									class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+									class="field"
 								/>
 							</div>
 							<div>
-								<label class="block text-xs text-ui-muted mb-1">Video title (optional)</label>
+								<label class="field-label">Video title (optional)</label>
 								<input
 									type="text"
 									name="source_title_0"
 									value={ data.Name }
 									placeholder="Video title"
-									class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+									class="field"
 								/>
 							</div>
 						</div>
 					} else {
 						<div class="space-y-3">
 							<div>
-								<label class="block text-xs text-ui-muted mb-1">URL</label>
+								<label class="field-label">URL</label>
 								<input
 									type="url"
 									name="source_url_0"
 									value={ importURL }
 									placeholder="https://..."
-									class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+									class="field"
 								/>
 							</div>
 							<div>
-								<label class="block text-xs text-ui-muted mb-1">Title (optional)</label>
+								<label class="field-label">Title (optional)</label>
 								<input
 									type="text"
 									name="source_title_0"
 									value={ data.Name }
 									placeholder="Recipe name on the site"
-									class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+									class="field"
 								/>
 							</div>
 						</div>
@@ -172,15 +172,13 @@ templ ScrapedPreview(data *scraper.RecipeData, importURL string, basePath string
 						type="text"
 						name="ingredients"
 						value={ ing }
-						class="ingredient-input flex-1 bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+						class="ingredient-input field"
 					/>
 					<button type="button"
-						class="text-ui-dim hover:text-red-400 transition-colors shrink-0"
+						class="icon-btn -mr-2 text-ui-muted"
 						onclick={ removeScrapedIngredient(i) }
 						aria-label="Remove ingredient">
-						<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-							<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-						</svg>
+						@Icon("close", "h-5 w-5")
 					</button>
 				</div>
 			}
@@ -191,19 +189,17 @@ templ ScrapedPreview(data *scraper.RecipeData, importURL string, basePath string
 		<div id="instructions-list" hx-swap-oob="true" class="space-y-2 mb-2">
 			for i, step := range data.Instructions {
 				<div class="flex items-start gap-2" id={ fmt.Sprintf("instruction-row-%d", i) }>
-					<span class="mt-2.5 text-xs font-medium text-ui-muted w-6 text-right shrink-0">{ fmt.Sprintf("%d.", i+1) }</span>
+					<span class="mt-3 w-5 shrink-0 text-right text-sm font-semibold text-accent">{ fmt.Sprintf("%d.", i+1) }</span>
 					<textarea
 						name="instructions"
 						rows="2"
-						class="instruction-input flex-1 bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent resize-none"
+						class="instruction-input field"
 					>{ step }</textarea>
 					<button type="button"
-						class="mt-2 text-ui-dim hover:text-red-400 transition-colors shrink-0"
+						class="icon-btn -mr-2 text-ui-muted"
 						onclick={ removeScrapedInstruction(i) }
 						aria-label="Remove step">
-						<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-							<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-						</svg>
+						@Icon("close", "h-5 w-5")
 					</button>
 				</div>
 			}
@@ -211,41 +207,42 @@ templ ScrapedPreview(data *scraper.RecipeData, importURL string, basePath string
 	}
 
 	<!-- Visible banner (goes into #scrape-preview) -->
-	<div class="flex items-start gap-3 bg-emerald-950 border border-emerald-800 rounded-lg p-3">
-		<svg class="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-			<path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-		</svg>
+	<div class="notice notice-good" role="status">
+		@Icon("check", "h-5 w-5 shrink-0")
 		<div class="text-sm">
 			if data.VideoKind == "youtube" {
-				<p class="font-medium text-emerald-300">YouTube video detected</p>
-				<p class="text-emerald-500 text-xs mt-0.5">Added as a YouTube source. Fill in the name and ingredients below.</p>
+				<p class="font-semibold">YouTube video detected</p>
+				<p class="mt-0.5">Added as a YouTube source. Fill in the name and ingredients below.</p>
 			} else if data.VideoKind == "instagram" {
-				<p class="font-medium text-emerald-300">Instagram post detected</p>
-				<p class="text-emerald-500 text-xs mt-0.5">Added as an Instagram source. Fill in the name and ingredients below.</p>
+				<p class="font-semibold">Instagram post detected</p>
+				<p class="mt-0.5">Added as an Instagram source. Fill in the name and ingredients below.</p>
 			} else {
-				<p class="font-medium text-emerald-300">Recipe found</p>
-				<p class="text-emerald-500 text-xs mt-0.5">
-					if data.Name != "" {
-						{ data.Name } —&nbsp;
-					}
-					{ models.Pluralize(len(data.Ingredients), "ingredient") }
-					if len(data.Instructions) > 0 {
-						{ fmt.Sprintf(", %s", models.Pluralize(len(data.Instructions), "step")) }
-					}
-					{ " imported" }
-					if data.PrepTime != nil || data.CookTime != nil {
-						if data.PrepTime != nil && data.CookTime != nil {
-							{ fmt.Sprintf(", %s prep + %s cook", models.FormatMinutes(*data.PrepTime), models.FormatMinutes(*data.CookTime)) }
-						} else if data.PrepTime != nil {
-							{ fmt.Sprintf(", %s prep", models.FormatMinutes(*data.PrepTime)) }
-						} else {
-							{ fmt.Sprintf(", %s cook", models.FormatMinutes(*data.CookTime)) }
-						}
-					}
+				<p class="font-semibold">Recipe found</p>
+				<p class="mt-0.5">
+					{ importSummary(data) }
 				</p>
 			}
 		</div>
 	</div>
+}
+
+// importSummary says what was read, e.g. "Pie: 3 ingredients, 2 steps, 20m prep, 45m cook".
+func importSummary(data *scraper.RecipeData) string {
+	parts := []string{models.Pluralize(len(data.Ingredients), "ingredient")}
+	if len(data.Instructions) > 0 {
+		parts = append(parts, models.Pluralize(len(data.Instructions), "step"))
+	}
+	if data.PrepTime != nil {
+		parts = append(parts, models.FormatMinutes(*data.PrepTime)+" prep")
+	}
+	if data.CookTime != nil {
+		parts = append(parts, models.FormatMinutes(*data.CookTime)+" cook")
+	}
+	summary := strings.Join(parts, ", ")
+	if data.Name != "" {
+		summary = data.Name + ": " + summary
+	}
+	return summary
 }
 
 // scrapedDefaultType picks the source type to pre-select in the import flow
@@ -279,10 +276,8 @@ func removeScrapedInstruction(idx int) templ.ComponentScript {
 
 // ScrapeError renders a small inline notice when no recipe schema was found.
 templ ScrapeError(msg string) {
-	<div class="flex items-center gap-2 text-xs text-ui-muted py-1">
-		<svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-			<path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-		</svg>
-		{ msg }
+	<div class="notice notice-bad" role="alert">
+		@Icon("warning", "h-5 w-5 shrink-0")
+		<span>{ msg }</span>
 	</div>
 }

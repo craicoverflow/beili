@@ -8,7 +8,7 @@ import (
 
 script formSubmitLoading() {
 	var b = document.getElementById('save-btn');
-	b.innerHTML = '<svg class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path></svg> Saving…';
+	b.innerHTML = 'Saving…';
 	b.disabled = true;
 }
 
@@ -40,33 +40,27 @@ func cancelURL(basePath string, discardAction string) string {
 
 // formView is the shared body. meal may be non-nil on a create, to pre-fill it.
 templ formView(meal *models.Meal, sources []models.Source, basePath string, errs map[string]string, isCreate bool, formAction string, showImportURL bool, discardAction string) {
-	<div class="max-w-3xl">
+	<div class="mx-auto max-w-2xl">
 		<!-- Header -->
-		<div class="flex items-center gap-4 mb-8">
-			<a href={ templ.SafeURL(cancelURL(basePath, discardAction)) } class="text-ui-muted hover:text-ui-subtext transition-colors">
-				<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-					<path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"/>
-				</svg>
-			</a>
-			<h1 class="text-2xl font-bold text-ui-text">
+		<div class="mb-5 flex items-center gap-1">
+			@components.BackButton(cancelURL(basePath, discardAction), "Back")
+			<h1 class="page-title">
 				if discardAction != "" {
-					Review Imported Recipe
+					Review imported recipe
 				} else if isCreate {
-					Add Meal
+					Add a meal
 				} else {
-					Edit Meal
+					Edit meal
 				}
 			</h1>
 		</div>
 
 		if errs["duplicate_url"] != "" {
-			<div class="bg-red-950 border border-red-800 text-red-200 px-4 py-3 rounded-lg text-sm flex items-start gap-2 mb-4">
-				<svg class="h-4 w-4 mt-0.5 shrink-0 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-					<path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
-				</svg>
+			<div class="notice notice-bad mb-5" role="alert">
+				@components.Icon("warning", "h-5 w-5 shrink-0")
 				<span>
 					This recipe has already been imported.
-					<a href={ templ.SafeURL(basePath + "/meals/" + errs["duplicate_url"]) } class="underline font-medium ml-1">View existing recipe</a>
+					<a href={ templ.SafeURL(basePath + "/meals/" + errs["duplicate_url"]) } class="ml-1 font-semibold underline">View existing recipe</a>
 				</span>
 			</div>
 		}
@@ -90,52 +84,42 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 			/>
 
 			if showImportURL {
-				<!-- Import from URL (blank create form only) -->
-				<div class="mb-6 bg-surface-2 border border-ui-border rounded-xl p-4">
-					<label for="import_url" class="block text-sm font-medium text-ui-subtext mb-1.5">
-						Import from URL
-						<span class="text-ui-muted font-normal text-xs ml-1">— paste a recipe link to auto-fill</span>
-					</label>
-					<div class="relative">
+				<!-- Import from URL (blank create form only), driven by static/app.js -->
+				<section class="card p-4">
+					<label for="import_url" class="section-title block">Import from URL</label>
+					<p class="mb-3 mt-0.5 text-sm text-ui-muted">Paste a link to a recipe to fill in everything below.</p>
+					<div class="flex gap-2">
 						<input
 							type="url"
 							id="import_url"
 							name="import_url"
-							placeholder="https://..."
-							class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent pr-9"
+							inputmode="url"
+							enterkeyhint="go"
+							autocomplete="off"
+							placeholder="https://"
+							class="field min-w-0 flex-1"
 							hx-post={ basePath + "/scrape" }
-							hx-trigger="blur changed[this.value.length > 0]"
+							hx-trigger="import"
 							hx-target="#scrape-preview"
 							hx-swap="innerHTML"
-							hx-indicator="#import-spinner"
+							hx-indicator="#import-progress"
 						/>
-						<span id="import-spinner" class="htmx-indicator absolute right-2.5 top-2.5 text-ui-muted">
-							<svg class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-								<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-								<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-							</svg>
-						</span>
+						<button type="button" class="btn btn-secondary" data-paste-into="import_url">Paste</button>
 					</div>
-				</div>
-
-				<!-- Scrape preview area (populated via HTMX when URL is entered) -->
-				<div id="scrape-preview" class="mb-6"></div>
-				<!-- ?import_url=… (used by the browser extension) pre-fills and triggers the import -->
-				<script>
-					window.addEventListener('load', function () {
-						var u = new URLSearchParams(location.search).get('import_url');
-						var el = document.getElementById('import_url');
-						if (!u || !el || el.value) return;
-						el.value = u;
-						el.dispatchEvent(new Event('blur'));
-					});
-				</script>
+					<button type="button" class="btn btn-primary mt-2 w-full" data-import-now>Import</button>
+					<p id="import-progress" class="htmx-indicator mt-3 text-sm text-ui-muted" role="status">Reading the recipe. This can take a few seconds.</p>
+					<div id="scrape-preview"></div>
+					<a { components.Go(basePath + "/share/setup")... } class="mt-3 flex items-center gap-2 border-t border-ui-border-strong pt-3 text-sm font-medium text-accent">
+						@components.Icon("share", "h-5 w-5")
+						Save recipes straight from other apps
+					</a>
+				</section>
 			}
 
 			<!-- Name -->
 			<div>
-				<label for="name" class="block text-sm font-medium text-ui-subtext mb-1.5">
-					Name <span class="text-red-400">*</span>
+				<label for="name" class="field-label">
+					Name <span class="text-bad">*</span>
 				</label>
 				<input
 					type="text"
@@ -147,9 +131,8 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 					}
 					placeholder="e.g. Spaghetti Carbonara"
 					class={
-						"w-full bg-surface-3 border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent",
-						templ.KV("border-red-600", errs["name"] != ""),
-						templ.KV("border-ui-border", errs["name"] == ""),
+						"field",
+						templ.KV("field-error", errs["name"] != ""),
 					}
 				/>
 				if errs["name"] != "" {
@@ -159,13 +142,13 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 
 			<!-- Description -->
 			<div>
-				<label for="description" class="block text-sm font-medium text-ui-subtext mb-1.5">Description</label>
+				<label for="description" class="field-label">Description</label>
 				<textarea
 					id="description"
 					name="description"
 					rows="2"
 					placeholder="Brief description of the dish..."
-					class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent resize-none"
+					class="field"
 				>
 					if meal != nil {
 						{ meal.Description }
@@ -175,7 +158,7 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 
 			<!-- Category -->
 			<div>
-				<label class="block text-sm font-medium text-ui-subtext mb-2">Category</label>
+				<label class="field-label">Category</label>
 				<div class="flex flex-wrap gap-2">
 					for _, c := range models.AllCategories {
 						<label class="relative flex items-center cursor-pointer">
@@ -188,7 +171,7 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 								}
 								class="peer sr-only"
 							/>
-							<span class="px-3 py-1.5 rounded-full text-xs font-medium border border-ui-border text-ui-muted peer-checked:bg-accent peer-checked:border-accent peer-checked:text-white transition-colors cursor-pointer select-none hover:border-ui-border-medium">
+							<span class="chip">
 								{ c.Label() }
 							</span>
 						</label>
@@ -198,7 +181,7 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 
 			<!-- Meal types -->
 			<div>
-				<label class="block text-sm font-medium text-ui-subtext mb-2">Meal Type</label>
+				<label class="field-label">Meal Type</label>
 				<div class="flex flex-wrap gap-2">
 					for _, mt := range models.AllMealTypes {
 						<label class="relative flex items-center cursor-pointer">
@@ -212,7 +195,7 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 								}
 								class="peer sr-only"
 							/>
-							<span class="px-3 py-1.5 rounded-full text-xs font-medium border border-ui-border text-ui-muted peer-checked:bg-accent peer-checked:border-accent peer-checked:text-white transition-colors cursor-pointer select-none hover:border-ui-border-medium">
+							<span class="chip">
 								{ mt.Label() }
 							</span>
 						</label>
@@ -223,7 +206,7 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 			<!-- Cuisine + Servings row -->
 			<div class="grid grid-cols-2 gap-4">
 				<div>
-					<label for="cuisine" class="block text-sm font-medium text-ui-subtext mb-1.5">Cuisine</label>
+					<label for="cuisine" class="field-label">Cuisine</label>
 					<input
 						type="text"
 						id="cuisine"
@@ -232,13 +215,14 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 							value={ meal.Cuisine }
 						}
 						placeholder="e.g. Italian, Thai..."
-						class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+						class="field"
 					/>
 				</div>
 				<div>
-					<label for="servings" class="block text-sm font-medium text-ui-subtext mb-1.5">Servings</label>
+					<label for="servings" class="field-label">Servings</label>
 					<input
 						type="number"
+						inputmode="numeric"
 						id="servings"
 						name="servings"
 						min="1"
@@ -246,7 +230,7 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 							value={ fmt.Sprintf("%d", *meal.Servings) }
 						}
 						placeholder="4"
-						class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+						class="field"
 					/>
 					if errs["servings"] != "" {
 						@components.ValidationError(errs["servings"])
@@ -257,11 +241,12 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 			<!-- Prep time + Cook time row -->
 			<div class="grid grid-cols-2 gap-4">
 				<div>
-					<label for="prep_time" class="block text-sm font-medium text-ui-subtext mb-1.5">
-						Prep time <span class="text-ui-muted font-normal">(minutes)</span>
+					<label for="prep_time" class="field-label">
+						Prep, minutes
 					</label>
 					<input
 						type="number"
+						inputmode="numeric"
 						id="prep_time"
 						name="prep_time"
 						min="0"
@@ -270,9 +255,8 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 						}
 						placeholder="15"
 						class={
-							"w-full bg-surface-3 border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent",
-							templ.KV("border-red-600", errs["prep_time"] != ""),
-							templ.KV("border-ui-border", errs["prep_time"] == ""),
+							"field",
+							templ.KV("field-error", errs["prep_time"] != ""),
 						}
 					/>
 					if errs["prep_time"] != "" {
@@ -280,11 +264,12 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 					}
 				</div>
 				<div>
-					<label for="cook_time" class="block text-sm font-medium text-ui-subtext mb-1.5">
-						Cook time <span class="text-ui-muted font-normal">(minutes)</span>
+					<label for="cook_time" class="field-label">
+						Cook, minutes
 					</label>
 					<input
 						type="number"
+						inputmode="numeric"
 						id="cook_time"
 						name="cook_time"
 						min="0"
@@ -293,9 +278,8 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 						}
 						placeholder="30"
 						class={
-							"w-full bg-surface-3 border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent",
-							templ.KV("border-red-600", errs["cook_time"] != ""),
-							templ.KV("border-ui-border", errs["cook_time"] == ""),
+							"field",
+							templ.KV("field-error", errs["cook_time"] != ""),
 						}
 					/>
 					if errs["cook_time"] != "" {
@@ -306,57 +290,53 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 
 			<!-- Ingredients -->
 			<div>
-				<label class="block text-sm font-medium text-ui-subtext mb-2">Ingredients</label>
+				<label class="field-label">Ingredients</label>
 				<div id="ingredients-list" class="space-y-2 mb-2">
 					if meal != nil {
 						for i, ing := range meal.Ingredients {
-							@ingredientRow(i, ing)
+							@IngredientRow(i, ing)
 						}
 					}
 				</div>
 				<button
 					type="button"
-					class="inline-flex items-center gap-1.5 text-sm text-ui-muted hover:text-ui-text transition-colors"
+					class="btn btn-secondary"
 					hx-get={ basePath + "/components/ingredient-row" }
 					hx-target="#ingredients-list"
 					hx-swap="beforeend"
 					hx-vals='js:{"idx": document.querySelectorAll(".ingredient-input").length}'
 				>
-					<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-						<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
-					</svg>
+					@components.Icon("plus", "h-5 w-5")
 					Add ingredient
 				</button>
 			</div>
 
 			<!-- Instructions -->
 			<div>
-				<label class="block text-sm font-medium text-ui-subtext mb-2">Instructions</label>
+				<label class="field-label">Instructions</label>
 				<div id="instructions-list" class="space-y-2 mb-2">
 					if meal != nil {
 						for i, step := range meal.Instructions {
-							@instructionRow(i, step)
+							@InstructionRow(i, step)
 						}
 					}
 				</div>
 				<button
 					type="button"
-					class="inline-flex items-center gap-1.5 text-sm text-ui-muted hover:text-ui-text transition-colors"
+					class="btn btn-secondary"
 					hx-get={ basePath + "/components/instruction-row" }
 					hx-target="#instructions-list"
 					hx-swap="beforeend"
 					hx-vals='js:{"idx": document.querySelectorAll(".instruction-input").length}'
 				>
-					<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-						<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
-					</svg>
+					@components.Icon("plus", "h-5 w-5")
 					Add step
 				</button>
 			</div>
 
 			<!-- Sources -->
 			<div>
-				<label class="block text-sm font-medium text-ui-subtext mb-2">Sources</label>
+				<label class="field-label">Sources</label>
 				<div id="sources-list" class="space-y-3 mb-2">
 					for i, src := range sources {
 						@components.SourceRow(i, src, basePath)
@@ -364,28 +344,26 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 				</div>
 				<button
 					type="button"
-					class="inline-flex items-center gap-1.5 text-sm text-ui-muted hover:text-ui-text transition-colors"
+					class="btn btn-secondary"
 					hx-get={ basePath + "/components/source-row" }
 					hx-target="#sources-list"
 					hx-swap="beforeend"
 					hx-vals='js:{"idx": document.querySelectorAll(".source-row").length}'
 				>
-					<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-						<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
-					</svg>
+					@components.Icon("plus", "h-5 w-5")
 					Add source
 				</button>
 			</div>
 
 			<!-- Notes -->
 			<div>
-				<label for="notes" class="block text-sm font-medium text-ui-subtext mb-1.5">Notes</label>
+				<label for="notes" class="field-label">Notes</label>
 				<textarea
 					id="notes"
 					name="notes"
 					rows="3"
 					placeholder="Any notes, variations, or tips..."
-					class="w-full bg-surface-3 border border-ui-border rounded-lg px-3 py-2.5 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent resize-none"
+					class="field"
 				>
 					if meal != nil {
 						{ meal.Notes }
@@ -394,30 +372,20 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 			</div>
 
 			<!-- Actions -->
-			<div class="flex items-center gap-3 pt-2 border-t border-ui-border-strong">
-				<button
-					type="submit"
-					id="save-btn"
-					class="inline-flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent-hover text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-				>
+			<div class="action-bar card flex gap-2 p-2 shadow-float">
+				<a id="cancel-btn" href={ templ.SafeURL(cancelURL(basePath, discardAction)) } class="btn btn-quiet px-4">Cancel</a>
+				<button type="submit" id="save-btn" class="btn btn-primary flex-1">
 					if isCreate {
 						Add Meal
 					} else {
 						Save Changes
 					}
 				</button>
-				<a
-					id="cancel-btn"
-					href={ templ.SafeURL(cancelURL(basePath, discardAction)) }
-					class="px-5 py-2.5 bg-transparent border border-ui-border text-ui-muted hover:text-ui-text hover:border-ui-border-medium text-sm font-medium rounded-lg transition-colors"
-				>
-					Cancel
-				</a>
 			</div>
 		</form>
 		if discardAction != "" {
 			<form id="discard-form" method="POST" action={ templ.SafeURL(discardAction) } class="mt-4">
-				<button type="submit" class="text-sm text-ui-muted hover:text-ui-text">Discard</button>
+				<button type="submit" class="btn btn-quiet -ml-2">Discard</button>
 			</form>
 		}
 	</div>
@@ -466,24 +434,23 @@ templ formView(meal *models.Meal, sources []models.Source, basePath string, errs
 	</script>
 }
 
-templ ingredientRow(idx int, value string) {
-	<div class="flex items-center gap-2" id={ fmt.Sprintf("ingredient-row-%d", idx) }>
+// IngredientRow is one input of the form. It is also fetched to add a row.
+templ IngredientRow(idx int, value string) {
+	<div class="flex items-center gap-1" id={ fmt.Sprintf("ingredient-row-%d", idx) }>
 		<input
 			type="text"
 			name="ingredients"
 			value={ value }
 			placeholder={ fmt.Sprintf("Ingredient %d", idx+1) }
-			class="ingredient-input flex-1 bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+			class="ingredient-input field"
 		/>
 		<button
 			type="button"
-			class="text-ui-dim hover:text-red-400 transition-colors shrink-0"
+			class="icon-btn -mr-2 text-ui-muted"
 			onclick={ removeIngredientRow(idx) }
 			aria-label="Remove ingredient"
 		>
-			<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-				<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-			</svg>
+			@components.Icon("close", "h-5 w-5")
 		</button>
 	</div>
 }
@@ -498,24 +465,23 @@ func removeIngredientRow(idx int) templ.ComponentScript {
 	}
 }
 
-templ instructionRow(idx int, value string) {
+// InstructionRow is one step of the form. It is also fetched to add a row.
+templ InstructionRow(idx int, value string) {
 	<div class="flex items-start gap-2" id={ fmt.Sprintf("instruction-row-%d", idx) }>
-		<span class="mt-2.5 text-xs font-medium text-ui-muted w-6 text-right shrink-0">{ fmt.Sprintf("%d.", idx+1) }</span>
+		<span class="mt-3 w-5 shrink-0 text-right text-sm font-semibold text-accent">{ fmt.Sprintf("%d.", idx+1) }</span>
 		<textarea
 			name="instructions"
 			rows="2"
 			placeholder={ fmt.Sprintf("Step %d...", idx+1) }
-			class="instruction-input flex-1 bg-surface-3 border border-ui-border rounded-lg px-3 py-2 text-sm text-ui-text placeholder-ui-dim focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent resize-none"
+			class="instruction-input field"
 		>{ value }</textarea>
 		<button
 			type="button"
-			class="mt-2 text-ui-dim hover:text-red-400 transition-colors shrink-0"
+			class="icon-btn -mr-2 text-ui-muted"
 			onclick={ removeInstructionRow(idx) }
 			aria-label="Remove step"
 		>
-			<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-				<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-			</svg>
+			@components.Icon("close", "h-5 w-5")
 		</button>
 	</div>
 }

@@ -153,6 +153,7 @@ func newAppRouter(
 	mealsHandler := handlers.NewMealsHandler(mealStore, cfg)
 	feedbackHandler := handlers.NewFeedbackHandler(mealStore, reviser, cfg)
 	scrapeHandler := handlers.NewScrapeHandler(cfg, aiProvider)
+	shareHandler := handlers.NewShareHandler(scrapeHandler, mealStore, cfg)
 	searchHandler := handlers.NewSearchHandler(mealStore, cfg)
 	planHandler := handlers.NewPlanHandler(planStore, mealStore, cfg)
 
@@ -259,6 +260,11 @@ func newAppRouter(
 
 	// Recipe URL scraping
 	r.Post("/scrape", scrapeHandler.HandleScrape)
+
+	// Links shared from other apps
+	r.Get("/share", shareHandler.HandleShare)
+	r.Post("/share", shareHandler.HandleImport)
+	r.Get("/share/setup", shareHandler.HandleSetup)
 
 	// Random meal (must be before /meals/{id})
 	r.Get("/meals/random", randomHandler.HandleRandom)

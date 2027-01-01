@@ -22,13 +22,14 @@ templ BaseEmbed(title string, basePath string, content templ.Component) {
 				@content
 			</main>
 			<div id="modal-container"></div>
+			<div id="notifications" aria-live="polite"></div>
 		</body>
 	</html>
 }
 
 templ Base(title string, basePath string, user *auth.User, shoppingList bool, content templ.Component) {
 	<!DOCTYPE html>
-	<html lang="en" class="h-full overflow-x-hidden">
+	<html lang="en">
 		<head>
 			<meta charset="UTF-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
@@ -37,56 +38,21 @@ templ Base(title string, basePath string, user *auth.User, shoppingList bool, co
 			<script src={ static.URL(basePath, "htmx.min.js") } defer></script>
 			<script src={ static.URL(basePath, "app.js") } defer></script>
 			@pwaHead(basePath)
-			<style>
-				/* iOS standalone safe-area support */
-				@media (max-width: 767px) {
-					header.fixed.top-0 {
-						padding-top: env(safe-area-inset-top);
-						height: calc(3.5rem + env(safe-area-inset-top));
-					}
-					#mobile-drawer {
-						top: calc(3.5rem + env(safe-area-inset-top));
-						padding-bottom: env(safe-area-inset-bottom);
-					}
-					.beili-main-wrap {
-						padding-top: calc(3.5rem + env(safe-area-inset-top));
-						padding-bottom: env(safe-area-inset-bottom);
-					}
-				}
-			</style>
 		</head>
-		<body class="h-full bg-surface text-ui-text flex overflow-x-hidden">
-			<!-- Loading bar -->
-			<div id="global-loader" class="fixed top-0 left-0 right-0 h-0.5 bg-accent z-50"></div>
+		<body class="min-h-dvh bg-surface text-ui-text md:flex">
+			<div id="global-loader"></div>
 
-			<!-- Sidebar -->
 			@Nav(basePath, user, shoppingList)
 
-			<!-- Main content -->
-			<div class="beili-main-wrap flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden pt-14 md:pt-0">
-				<main id="main-content" class="flex-1 p-6 lg:p-8">
-					@content
-				</main>
-			</div>
+			<main id="main-content" class="app-main min-w-0 flex-1">
+				@content
+			</main>
 
 			<div id="modal-container"></div>
-			<div id="notifications" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
-
-			<script>
-				// Show toast on HTMX errors
-				document.body.addEventListener('htmx:responseError', function(e) {
-					const toast = document.createElement('div');
-					toast.className = 'bg-red-900 border border-red-700 text-red-100 px-4 py-3 rounded-lg text-sm shadow-lg max-w-sm';
-					toast.textContent = 'Something went wrong. Please try again.';
-					document.getElementById('notifications').appendChild(toast);
-					setTimeout(() => toast.remove(), 4000);
-				});
-			</script>
+			<div id="notifications" aria-live="polite"></div>
 		</body>
 	</html>
 }
-
-
 
 // pwaHead makes the app installable to the home screen on iOS and Android.
 // The manifest uses URLs relative to itself so it works under any basePath;
@@ -95,7 +61,8 @@ templ pwaHead(basePath string) {
 	<link rel="manifest" href={ basePath + "/static/manifest.webmanifest" } crossorigin="use-credentials"/>
 	<link rel="icon" type="image/png" href={ basePath + "/static/icon-192.png" }/>
 	<link rel="apple-touch-icon" sizes="180x180" href={ basePath + "/static/apple-touch-icon.png" }/>
-	<meta name="theme-color" content="#f97316"/>
+	<meta name="theme-color" content="#f6f5f3" media="(prefers-color-scheme: light)"/>
+	<meta name="theme-color" content="#141210" media="(prefers-color-scheme: dark)"/>
 	<meta name="mobile-web-app-capable" content="yes"/>
 	<meta name="apple-mobile-web-app-capable" content="yes"/>
 	<meta name="apple-mobile-web-app-title" content="Béilí"/>

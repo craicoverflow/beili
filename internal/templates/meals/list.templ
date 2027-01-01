@@ -10,64 +10,35 @@ import (
 
 templ List(mealList []models.Meal, nextURL string, filters store.ListFilters, basePath string) {
 	<div>
-		<!-- Page header -->
-		<div class="flex items-center justify-between mb-6 gap-4 flex-wrap">
-			<div>
-				<h1 class="text-2xl font-bold text-ui-text">
-					if filters.Category == string(models.CategoryToddler) {
-						Toddler recipes
-					} else {
-						Meals
-					}
-				</h1>
-				<p class="text-ui-muted text-sm mt-0.5">
-					if filters.Category == string(models.CategoryToddler) {
-						Recipes for the smallest household members
-					} else {
-						Your family recipe database
-					}
-				</p>
-			</div>
+		<div class="mb-4 flex items-center justify-between gap-3">
+			<h1 class="page-title">
+				if filters.Category == string(models.CategoryToddler) {
+					Toddler recipes
+				} else {
+					Meals
+				}
+			</h1>
 			<div class="flex items-center gap-2">
-				<a
-					href={ templ.SafeURL(basePath + "/meals/random") }
-					hx-get={ basePath + "/meals/random" }
-					hx-target="#main-content"
-					hx-swap="innerHTML"
-					hx-push-url="true"
-					class="inline-flex items-center gap-2 px-4 py-2 bg-surface-2 border border-ui-border text-ui-subtext hover:text-ui-text hover:border-ui-border-medium text-sm font-medium rounded-lg transition-colors"
-				>
-					<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-						<path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-					</svg>
+				<a { components.Go(basePath + "/meals/random")... } class="btn btn-secondary">
+					@components.Icon("shuffle", "h-5 w-5")
 					Surprise me
 				</a>
-				<a
-					href={ templ.SafeURL(basePath + "/meals/new") }
-					hx-get={ basePath + "/meals/new" }
-					hx-target="#main-content"
-					hx-swap="innerHTML"
-					hx-push-url="true"
-					class="inline-flex items-center gap-2 px-4 py-2 bg-accent hover:bg-accent-hover text-white text-sm font-semibold rounded-lg transition-colors"
-				>
-					<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-						<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
-					</svg>
-					Add Meal
+				<a { components.Go(basePath + "/meals/new")... } class="btn btn-primary hidden md:inline-flex">
+					@components.Icon("plus", "h-5 w-5")
+					Add meal
 				</a>
 			</div>
 		</div>
 
-		<!-- Search bar -->
-		<div class="mb-4">
+		<div class="mb-3">
 			@searchChipBuilder(filters, basePath)
 		</div>
 
 		@FilterBar(filters, basePath)
 
-		<!-- Meal grid — HTMX swap target for search and filters -->
+		<!-- Meal grid: HTMX swap target for search and filters -->
 		<div id="meal-grid">
-			if len(mealList) == 0 {
+			if len(mealList) == 0 && filters.Query == "" && filters.Category == "" && filters.MealType == "" && filters.MinRating == 0 {
 				@components.EmptyState(basePath)
 			} else {
 				@components.MealGrid(mealList, nextURL, basePath)
@@ -76,9 +47,9 @@ templ List(mealList []models.Meal, nextURL string, filters store.ListFilters, ba
 	</div>
 }
 
-// FilterBar renders the Show/Type/Stars filter chips for normal (non-OOB) rendering.
+// FilterBar renders the category, type and rating filters for normal (non-OOB) rendering.
 templ FilterBar(filters store.ListFilters, basePath string) {
-	<div id="filter-bar" class="space-y-2 mb-6">
+	<div id="filter-bar" class="mb-5 space-y-3">
 		@filterBarRows(filters, basePath)
 	</div>
 }
@@ -88,61 +59,71 @@ templ FilterBar(filters store.ListFilters, basePath string) {
 // without this OOB swap the bar would keep showing whichever chip was active
 // on first load — the "active" chip state would go stale after every click.
 templ FilterBarOOB(filters store.ListFilters, basePath string) {
-	<div id="filter-bar" hx-swap-oob="true" class="space-y-2 mb-6">
+	<div id="filter-bar" hx-swap-oob="true" class="mb-5 space-y-3">
 		@filterBarRows(filters, basePath)
 	</div>
 }
 
 templ filterBarRows(filters store.ListFilters, basePath string) {
-	<!-- Category filter -->
-	<div class="flex items-center gap-2 flex-wrap">
-		<span class="text-xs text-ui-muted w-10 shrink-0">Show</span>
+	<div class="segmented md:max-w-md" role="group" aria-label="Category">
 		for _, cat := range models.AllCategories {
-			if cat == models.CategoryMain {
-				@filterChip(cat.Label(), filterURL(basePath+"/meals", "", filters.MealType, 0, filters.Query), filters.Category == "" || filters.Category == string(models.CategoryMain))
-			} else {
-				@filterChip(cat.Label(), filterURL(basePath+"/meals", string(cat), filters.MealType, 0, filters.Query), filters.Category == string(cat))
-			}
+			<button
+				type="button"
+				aria-pressed={ strconv.FormatBool(isCategory(filters, cat)) }
+				{ gridFilter(filterURL(basePath+"/meals", string(cat), filters.MealType, filters.MinRating, filters.Query))... }
+			>{ cat.Label() }</button>
 		}
 	</div>
-	<!-- Meal type filters -->
-	<div class="flex items-center gap-2 flex-wrap">
-		<span class="text-xs text-ui-muted w-10 shrink-0">Type</span>
-		@filterChip("All", filterURL(basePath+"/meals", filters.Category, "", 0, filters.Query), filters.MealType == "")
+	<!-- Tapping a chosen chip clears it. -->
+	<div class="scroll-row" role="group" aria-label="Filters">
 		for _, mt := range models.AllMealTypes {
-			@filterChip(mt.Label(), filterURL(basePath+"/meals", filters.Category, string(mt), 0, filters.Query), filters.MealType == string(mt))
+			<button
+				type="button"
+				class="chip"
+				aria-pressed={ strconv.FormatBool(filters.MealType == string(mt)) }
+				{ gridFilter(filterURL(basePath+"/meals", filters.Category, toggled(filters.MealType, string(mt)), filters.MinRating, filters.Query))... }
+			>{ mt.Label() }</button>
 		}
-	</div>
-	<!-- Rating filters -->
-	<div class="flex items-center gap-2 flex-wrap">
-		<span class="text-xs text-ui-muted w-10 shrink-0">Stars</span>
-		@filterChip("Any", filterURL(basePath+"/meals", filters.Category, filters.MealType, 0, filters.Query), filters.MinRating == 0)
+		<span class="h-5 w-px shrink-0 bg-ui-border"></span>
 		for _, r := range []int{3, 4, 5} {
-			@ratingFilterChip(r, basePath, filters.MinRating == r, filters.Category, filters.MealType, filters.Query)
+			<button
+				type="button"
+				class="chip"
+				aria-pressed={ strconv.FormatBool(filters.MinRating == r) }
+				aria-label={ strconv.Itoa(r) + " stars or more" }
+				if filters.MinRating == r {
+					{ gridFilter(filterURL(basePath+"/meals", filters.Category, filters.MealType, 0, filters.Query))... }
+				} else {
+					{ gridFilter(filterURL(basePath+"/meals", filters.Category, filters.MealType, r, filters.Query))... }
+				}
+			>
+				{ strconv.Itoa(r) }
+				if r < 5 {
+					+
+				}
+				@components.Star("h-4 w-4")
+			</button>
 		}
 	</div>
 }
 
 templ searchChipBuilder(filters store.ListFilters, basePath string) {
 	<div id="search-chip-builder" data-base-path={ basePath } data-initial-query={ filters.Query }>
-		<!-- Chip list -->
-		<div id="chip-list" class="flex flex-wrap items-center gap-1 mb-2 min-h-8"></div>
-
-		<!-- Add term input -->
-		<div class="flex items-center gap-2">
-			<div class="relative flex-1 max-w-sm">
-				<svg class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ui-muted pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-					<path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
-				</svg>
-				<input
-					id="chip-input"
-					type="text"
-					placeholder="Add name, ingredient or tag…"
-					class="w-full pl-9 pr-3 py-2 text-sm bg-surface border border-ui-border rounded-lg text-ui-text placeholder-ui-muted focus:outline-none focus:border-accent transition-colors"
-				/>
-			</div>
-			<span class="text-xs text-ui-muted hidden sm:inline">Search name, ingredient or tag · press Enter to add · click AND/OR to toggle</span>
+		<div class="relative md:max-w-md">
+			<span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-ui-muted">
+				@components.Icon("search", "h-5 w-5")
+			</span>
+			<input
+				id="chip-input"
+				type="search"
+				enterkeyhint="search"
+				autocomplete="off"
+				aria-label="Search meals"
+				placeholder="Name, ingredient or tag"
+				class="field pl-11"
+			/>
 		</div>
+		<div id="chip-list" class="mt-2 flex flex-wrap items-center gap-1 empty:hidden"></div>
 	</div>
 
 	<script>
@@ -187,8 +168,10 @@ templ searchChipBuilder(filters store.ListFilters, basePath string) {
 			return parts.join(' ');
 		}
 
-		function triggerSearch() {
-			const q = serializeQuery();
+		// A search while typing includes the unfinished term, and replaces the
+		// page's address instead of adding a step for Back to go through.
+		function triggerSearch(draft) {
+			const q = [serializeQuery(), draft].filter(Boolean).join(' AND ');
 			const params = new URLSearchParams();
 			if (q) params.set('q', q);
 
@@ -203,7 +186,7 @@ templ searchChipBuilder(filters store.ListFilters, basePath string) {
 
 			const url = basePath + '/meals' + (params.toString() ? '?' + params.toString() : '');
 
-			htmx.ajax('GET', url, { target: '#meal-grid', swap: 'innerHTML', pushUrl: true });
+			htmx.ajax('GET', url, { target: '#meal-grid', swap: 'innerHTML', headers: draft === undefined ? {} : { 'X-Live-Search': 'true' } });
 		}
 
 		function renderChips() {
@@ -215,7 +198,9 @@ templ searchChipBuilder(filters store.ListFilters, basePath string) {
 				if (i > 0) {
 					const opBtn = document.createElement('button');
 					opBtn.textContent = chip.op;
-					opBtn.className = 'text-xs px-1.5 py-0.5 rounded border border-dashed border-ui-border text-ui-muted hover:border-accent hover:text-accent transition-colors font-mono';
+					opBtn.type = 'button';
+					opBtn.title = 'Switch between AND and OR';
+					opBtn.className = 'min-h-[2.25rem] px-2 rounded-lg text-xs font-bold text-accent';
 					opBtn.addEventListener('click', () => {
 						chips[i].op = chips[i].op === 'AND' ? 'OR' : 'AND';
 						renderChips();
@@ -225,15 +210,17 @@ templ searchChipBuilder(filters store.ListFilters, basePath string) {
 				}
 
 				const chipEl = document.createElement('span');
-				chipEl.className = 'inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-orange-100 dark:bg-orange-950/30 border border-orange-300/50 text-ui-text';
+				chipEl.className = 'inline-flex items-center min-h-[2.25rem] pl-3.5 rounded-full bg-accent/10 text-sm font-medium text-accent';
 
 				const termSpan = document.createElement('span');
 				termSpan.textContent = chip.term;
 				chipEl.appendChild(termSpan);
 
 				const removeBtn = document.createElement('button');
-				removeBtn.className = 'text-ui-muted hover:text-ui-text ml-0.5 leading-none';
-				removeBtn.innerHTML = '<svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>';
+				removeBtn.type = 'button';
+				removeBtn.setAttribute('aria-label', 'Remove ' + chip.term);
+				removeBtn.className = 'flex h-9 w-9 items-center justify-center';
+				removeBtn.innerHTML = '<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>';
 				removeBtn.addEventListener('click', () => {
 					chips.splice(i, 1);
 					renderChips();
@@ -248,7 +235,8 @@ templ searchChipBuilder(filters store.ListFilters, basePath string) {
 			if (chips.length > 0) {
 				const clearBtn = document.createElement('button');
 				clearBtn.textContent = 'Clear all';
-				clearBtn.className = 'text-xs text-ui-muted hover:text-ui-text px-1.5 py-1 transition-colors';
+				clearBtn.type = 'button';
+				clearBtn.className = 'min-h-[2.25rem] px-2 text-sm text-ui-muted hover:text-ui-text';
 				clearBtn.addEventListener('click', () => {
 					chips = [];
 					renderChips();
@@ -258,9 +246,17 @@ templ searchChipBuilder(filters store.ListFilters, basePath string) {
 			}
 		}
 
+		let typing = 0;
+		input.addEventListener('input', () => {
+			clearTimeout(typing);
+			typing = setTimeout(() => triggerSearch(input.value.trim()), 300);
+		});
+
 		input.addEventListener('keydown', (e) => {
 			if (e.key === 'Enter') {
 				e.preventDefault();
+				clearTimeout(typing);
+				input.blur(); // puts the phone keyboard away
 				const term = input.value.trim();
 				if (!term) return;
 				chips.push({ term, op: 'AND' });
@@ -279,41 +275,26 @@ templ searchChipBuilder(filters store.ListFilters, basePath string) {
 	</script>
 }
 
-templ filterChip(label string, url string, active bool) {
-	<button
-		class={
-			"text-xs px-3 py-1.5 rounded-full border transition-colors",
-			templ.KV("bg-accent border-accent text-white", active),
-			templ.KV("border-ui-border text-ui-muted hover:border-ui-border-medium hover:text-ui-text", !active),
-		}
-		hx-get={ url }
-		hx-target="#meal-grid"
-		hx-swap="innerHTML"
-		hx-push-url="true"
-	>{ label }</button>
+// gridFilter makes a button reload the grid with other filters.
+func gridFilter(url string) templ.Attributes {
+	return templ.Attributes{
+		"hx-get":      url,
+		"hx-target":   "#meal-grid",
+		"hx-swap":     "innerHTML",
+		"hx-push-url": "true",
+	}
 }
 
-templ ratingFilterChip(minRating int, basePath string, active bool, category string, mealType string, query string) {
-	<button
-		class={
-			"text-xs px-3 py-1.5 rounded-full border transition-colors flex items-center gap-1",
-			templ.KV("bg-accent border-accent text-white", active),
-			templ.KV("border-ui-border text-ui-muted hover:border-ui-border-medium hover:text-ui-text", !active),
-		}
-		hx-get={ filterURL(basePath+"/meals", category, mealType, minRating, query) }
-		hx-target="#meal-grid"
-		hx-swap="innerHTML"
-		hx-push-url="true"
-	>
-		{ ratingStr(minRating) }+
-		<svg class="h-3 w-3 text-amber-400" viewBox="0 0 20 20" fill="currentColor">
-			<path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
-		</svg>
-	</button>
+func isCategory(f store.ListFilters, cat models.Category) bool {
+	return f.Category == string(cat) || (f.Category == "" && cat == models.CategoryMain)
 }
 
-func ratingStr(r int) string {
-	return string(rune('0' + r))
+// toggled is the filter value after tapping the chip for value.
+func toggled(current, value string) string {
+	if current == value {
+		return ""
+	}
+	return value
 }
 
 func filterURL(base, category, mealType string, minRating int, query string) string {
