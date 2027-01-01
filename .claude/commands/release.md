@@ -15,17 +15,11 @@ Release a new version of Béilí by committing staged changes, updating the chan
    - Write concise, user-facing bullet points describing the staged changes — no internal chore/bump commits
    - Show the user the proposed changelog entry and ask them to confirm or edit it before continuing
 
-4. **Bump the version**
-   - Update the `version` field in `addon/config.yaml` to the new version
+4. **Commit the changes**
+   - Commit `CHANGELOG.md` with whatever the user had staged, with a message describing the change. Do not bump the version by hand
 
-5. **Commit**
-   - Stage `CHANGELOG.md` and `addon/config.yaml` alongside whatever the user had staged
-   - Commit with message: `chore: bump version to <version>`
-
-6. **Tag**
-   - Create an annotated git tag: `git tag -a v<version> -m "v<version>"`
-
-7. **Push**
-   - Push the commit: `git push origin main`
-   - Push the tag: `git push origin v<version>`
-   - Confirm success to the user
+5. **Release**
+   - Run `scripts/release.sh <version>` (needs no `make`). It bumps `addon/config.yaml`, commits, tags, builds and pushes the image, then pushes `main` and the tag to GitHub
+   - Don't pipe it into `tail` or similar without `pipefail`: that hides a failure
+   - If it fails, fix the cause and run the same command again
+   - Confirm success to the user. Production picks the new image up daily, or at once with `docker compose pull && docker compose up -d` in `~/services/beili` followed by `docker exec nginx-proxy-manager nginx -s reload`

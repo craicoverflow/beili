@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # pre-push: when a tag is being pushed, build it and push the image to the
-# homelab registry (make docker-push) before the tag goes to the remote.
+# homelab registry (scripts/docker-push.sh) before the tag goes to the remote.
 #
 # - Builds the tagged commit in a temporary worktree, not your working tree.
 # - Skips (never blocks) if the LAN registry is unreachable or the tag
-#   predates the docker-push target.
+#   predates the script.
 # - A failed build aborts the push.
 # - Bypass: SKIP_DOCKER_PUSH=1 git push ...   (or git push --no-verify)
 # Enable with: git config core.hooksPath .githooks
@@ -12,7 +12,7 @@ set -euo pipefail
 
 [ "${SKIP_DOCKER_PUSH:-}" = 1 ] && exit 0
 
-registry="${REGISTRY:-192.168.50.67:5000}"
+registry="${REGISTRY:-192.168.50.67:5000}" # only to see if it is reachable
 zero=0000000000000000000000000000000000000000
 tmp=""
 cleanup() {
@@ -36,16 +36,16 @@ while read -r local_ref local_sha _remote_ref _remote_sha; do
 
   tmp=$(mktemp -d)
   git worktree add --detach "$tmp" "$commit" >/dev/null 2>&1
-  if ! make -C "$tmp" -n docker-push >/dev/null 2>&1; then
-    echo "pre-push: $tag has no docker-push target, skipping image build" >&2
+  if [ ! -x "$tmp/scripts/docker-push.sh" ]; then
+    echo "pre-push: $tag has no scripts/docker-push.sh, skipping image build" >&2
     cleanup; tmp=""
     continue
   fi
 
-  echo "pre-push: building and pushing $registry image for tag $tag" >&2
-  # Redirect make's stdout: git sends hook stdout to the terminal anyway, but
-  # keep it on stderr so it never mixes with git's own protocol output.
-  make -C "$tmp" docker-push TAG="$tag" 1>&2 ||
+  echo "pre-push: building and pushing the image for tag $tag" >&2
+  # Redirect stdout: git sends hook stdout to the terminal anyway, but keep it
+  # on stderr so it never mixes with git's own protocol output.
+  "$tmp/scripts/docker-push.sh" "$tag" 1>&2 </dev/null ||
     { echo "pre-push: image build failed for $tag, aborting push" >&2; exit 1; }
   cleanup; tmp=""
 done

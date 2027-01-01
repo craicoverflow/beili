@@ -84,7 +84,7 @@ Test (all):          go test ./...
 Test (focused):      go test ./internal/store/... ./internal/ai/... ./internal/handlers/...
 Lint:                make lint
 CSS (after template changes that add classes): make css
-Release:             make release VERSION=x.y.z   (bumps addon/config.yaml, tags, pushes)
+Release:             scripts/release.sh x.y.z   (bumps addon/config.yaml, tags, pushes the image, then GitHub)
 ```
 
 New config (read in `internal/config/config.go`, alongside the existing AI settings):
