@@ -57,3 +57,87 @@ body.htmx-request #global-loader {
 		opacity: 1 !important;
 	}
 }
+
+/* Recipe text size. static/app.js sets --recipe-scale from the A−/A+ buttons.
+   Only text is scaled, so images and controls keep their size. */
+.recipe-text .text-xs {
+	font-size: calc(0.75rem * var(--recipe-scale, 1));
+	line-height: 1.4;
+}
+.recipe-text .text-sm {
+	font-size: calc(0.875rem * var(--recipe-scale, 1));
+	line-height: 1.45;
+}
+.recipe-text .text-base {
+	font-size: calc(1rem * var(--recipe-scale, 1));
+	line-height: 1.5;
+}
+.recipe-text .leading-relaxed {
+	line-height: 1.625;
+}
+
+/* Cook Mode */
+body:has([data-cook]) > :is(header, nav, #mobile-drawer) {
+	visibility: hidden;
+}
+.cook-text {
+	font-size: calc(1.5rem * var(--recipe-scale, 1));
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+.cook-track {
+	scrollbar-width: none;
+}
+.cook-track::-webkit-scrollbar {
+	display: none;
+}
+.cook-mention {
+	display: inline;
+	text-align: left;
+	font-weight: 600;
+	text-decoration: underline;
+	text-decoration-color: #f97316;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 0.2em;
+	touch-action: manipulation;
+}
+.cook-timer {
+	padding: 0 0.35em;
+	border-radius: 0.4em;
+	background: rgb(249 115 22 / 0.15);
+	text-decoration: none;
+}
+.cook-sheet {
+	width: 100%;
+	max-width: 36rem;
+	max-height: 80dvh;
+	margin: auto auto 0;
+	border-radius: 1rem 1rem 0 0;
+}
+/* Opened from one ingredient: its amount is what was asked for. */
+.cook-sheet[data-filtered] .cook-amount {
+	font-size: calc(1.75rem * var(--recipe-scale, 1));
+	line-height: 1.2;
+	color: #f97316;
+}
+.cook-sheet::backdrop {
+	background: rgb(0 0 0 / 0.5);
+}
+.cook-sheet[open] {
+	animation: cook-sheet-in 0.2s ease-out;
+}
+@keyframes cook-sheet-in {
+	from { transform: translateY(100%); }
+}
+@keyframes cook-timer-done {
+	50% { opacity: 0.55; }
+}
+.cook-timer-done {
+	animation: cook-timer-done 1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+	.cook-sheet[open], .cook-timer-done { animation: none; }
+}
+[data-awake-toggle][data-state="on"] {
+	color: #f97316;
+}

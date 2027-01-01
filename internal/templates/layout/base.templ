@@ -1,6 +1,9 @@
 package layout
 
-import "github.com/craicoverflow/beili/internal/auth"
+import (
+	"github.com/craicoverflow/beili/internal/auth"
+	"github.com/craicoverflow/beili/static"
+)
 
 // BaseEmbed renders a minimal page without the sidebar nav, for use in iframes.
 templ BaseEmbed(title string, basePath string, content templ.Component) {
@@ -10,8 +13,9 @@ templ BaseEmbed(title string, basePath string, content templ.Component) {
 			<meta charset="UTF-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 			<title>{ title } — Béilí</title>
-			<link rel="stylesheet" href={ basePath + "/static/app.css" }/>
-			<script src={ basePath + "/static/htmx.min.js" } defer></script>
+			<link rel="stylesheet" href={ static.URL(basePath, "app.css") }/>
+			<script src={ static.URL(basePath, "htmx.min.js") } defer></script>
+			<script src={ static.URL(basePath, "app.js") } defer></script>
 		</head>
 		<body class="h-full bg-surface text-ui-text">
 			<main id="main-content" class="p-4">
@@ -29,8 +33,9 @@ templ Base(title string, basePath string, user *auth.User, shoppingList bool, co
 			<meta charset="UTF-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 			<title>{ title } — Béilí</title>
-			<link rel="stylesheet" href={ basePath + "/static/app.css" }/>
-			<script src={ basePath + "/static/htmx.min.js" } defer></script>
+			<link rel="stylesheet" href={ static.URL(basePath, "app.css") }/>
+			<script src={ static.URL(basePath, "htmx.min.js") } defer></script>
+			<script src={ static.URL(basePath, "app.js") } defer></script>
 			@pwaHead(basePath)
 			<style>
 				/* iOS standalone safe-area support */

@@ -14,6 +14,7 @@ import (
 
 	"github.com/craicoverflow/beili/internal/auth"
 	"github.com/craicoverflow/beili/internal/config"
+	"github.com/craicoverflow/beili/internal/cooking"
 	"github.com/craicoverflow/beili/internal/models"
 	"github.com/craicoverflow/beili/internal/scaling"
 	"github.com/craicoverflow/beili/internal/store"
@@ -228,6 +229,59 @@ func (h *MealsHandler) HandleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// maxServings is the most a recipe can be scaled to.
+const maxServings = 100
+
+// scaledLines returns the meal's ingredients and instructions for the given
+// servings. meal.Servings must be positive.
+func scaledLines(meal *models.Meal, servings int) (ingredients, instructions []string) {
+	if servings == *meal.Servings {
+		return meal.Ingredients, meal.Instructions
+	}
+	ratio := float64(servings) / float64(*meal.Servings)
+	return scaling.ScaleIngredients(meal.Ingredients, ratio), scaling.ScaleInstructions(meal.Instructions, ratio)
+}
+
+// HandleCook renders Cook Mode: the recipe one full-screen step at a time.
+// ?servings= carries over the serving count chosen on the detail page; without
+// a usable one the recipe is shown as stored.
+func (h *MealsHandler) HandleCook(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	meal, err := h.store.GetByID(r.Context(), id, userIDFromRequest(r))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			respondNotFound(w, r, h.cfg.BasePath)
+			return
+		}
+		respondError(w, r, http.StatusInternalServerError, "failed to load meal", "id", id, "err", err)
+		return
+	}
+
+	var ingredients, instructions []string = meal.Ingredients, meal.Instructions
+	servings := 0
+	if meal.Servings != nil && *meal.Servings > 0 {
+		servings = *meal.Servings
+		if n, err := strconv.Atoi(r.URL.Query().Get("servings")); err == nil && n > 0 {
+			servings = min(n, maxServings)
+		}
+		ingredients, instructions = scaledLines(meal, servings)
+	}
+
+	recipe := cooking.Prepare(ingredients, instructions)
+	if len(recipe.Steps) == 0 {
+		http.Redirect(w, r, h.cfg.BasePath+"/meals/"+id, http.StatusSeeOther)
+		return
+	}
+
+	page := meals.Cook(meal, recipe, servings, h.cfg.BasePath)
+	if r.Header.Get("HX-Request") != "true" {
+		page = layout.Base("Cooking "+meal.Name, h.cfg.BasePath, auth.UserFromContext(r.Context()), h.cfg.ShoppingList, page)
+	}
+	if err := page.Render(r.Context(), w); err != nil {
+		slog.Error("render cook mode", "err", err)
+	}
+}
+
 // HandleScale re-renders the servings control plus scaled ingredient and
 // instruction lists for the requested serving count. Scaling is deterministic
 // (see internal/scaling) and always computed from the stored base quantities,
@@ -249,20 +303,8 @@ func (h *MealsHandler) HandleScale(w http.ResponseWriter, r *http.Request) {
 	}
 
 	servings, _ := strconv.Atoi(r.URL.Query().Get("servings"))
-	if servings < 1 {
-		servings = 1
-	}
-	if servings > 100 {
-		servings = 100
-	}
-
-	ingredients := meal.Ingredients
-	instructions := meal.Instructions
-	if servings != *meal.Servings {
-		ratio := float64(servings) / float64(*meal.Servings)
-		ingredients = scaling.ScaleIngredients(meal.Ingredients, ratio)
-		instructions = scaling.ScaleInstructions(meal.Instructions, ratio)
-	}
+	servings = min(max(servings, 1), maxServings)
+	ingredients, instructions := scaledLines(meal, servings)
 
 	ctx := r.Context()
 	if err := meals.ServingsControl(meal, servings, h.cfg.BasePath).Render(ctx, w); err != nil {

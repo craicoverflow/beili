@@ -4,6 +4,8 @@ module.exports = {
   content: [
     './internal/templates/**/*.templ',
     './internal/templates/**/*_templ.go',
+    './internal/templates/meals/cook.go',
+    './static/app.js',
   ],
   // Class names built dynamically by inline <script> (chip builder, toasts, etc.)
   // never appear as literal strings in .templ source, so they must be safelisted.

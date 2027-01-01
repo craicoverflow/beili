@@ -238,6 +238,7 @@ func newAppRouter(
 	r.Get("/meals/{id}", mealsHandler.HandleDetail)
 	r.Get("/meals/{id}/edit", mealsHandler.HandleEdit)
 	r.Get("/meals/{id}/scale", mealsHandler.HandleScale)
+	r.Get("/meals/{id}/cook", mealsHandler.HandleCook)
 	r.Put("/meals/{id}", mealsHandler.HandleUpdate)
 	r.Post("/meals/{id}", mealsHandler.HandleUpdate) // fallback for non-HTMX browsers
 	r.Delete("/meals/{id}", mealsHandler.HandleDelete)
