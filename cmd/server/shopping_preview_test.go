@@ -66,7 +66,7 @@ func TestShoppingPageMatchesPreview(t *testing.T) {
 		t.Fatalf("page: got %d; body %s", page.Code, page.Body)
 	}
 	var onPage []string
-	for _, m := range regexp.MustCompile(`<span class="text-sm text-ui-subtext leading-snug">([^<]*)</span>`).FindAllStringSubmatch(page.Body.String(), -1) {
+	for _, m := range regexp.MustCompile(`data-key="[^"]*"[^>]*>\s*<div[^>]*>\s*<span[^>]*>([^<]*)</span>`).FindAllStringSubmatch(page.Body.String(), -1) {
 		onPage = append(onPage, html.UnescapeString(m[1]))
 	}
 

@@ -68,7 +68,12 @@ func (h *MealsHandler) HandleList(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("HX-Target") == "meal-grid" {
 			// htmx.ajax() (used by the search chip builder) ignores a pushUrl
 			// option, so set the address-bar URL here for every grid swap.
-			w.Header().Set("HX-Push-Url", listPageURL(h.cfg.BasePath+"/meals", filters))
+			// Searches made while typing replace it, or Back would undo one letter.
+			urlHeader := "HX-Push-Url"
+			if r.Header.Get("X-Live-Search") == "true" {
+				urlHeader = "HX-Replace-Url"
+			}
+			w.Header().Set(urlHeader, listPageURL(h.cfg.BasePath+"/meals", filters))
 			// Filter/search chip swap — return grid plus an OOB refresh of the
 			// filter bar so the active-chip state stays in sync with the URL.
 			if err := meals.FilterBarOOB(filters, h.cfg.BasePath).Render(r.Context(), w); err != nil {
@@ -444,18 +449,9 @@ func (h *MealsHandler) HandleIngredientRow(w http.ResponseWriter, r *http.Reques
 	idxStr := r.URL.Query().Get("idx")
 	idx, _ := strconv.Atoi(idxStr)
 
-	// Render inline — simple enough to not need a separate templ file
-	w.Header().Set("Content-Type", "text/html")
-	_, _ = fmt.Fprintf(w, `<div class="flex items-center gap-2" id="ingredient-row-%d">
-		<input type="text" name="ingredients" placeholder="Ingredient %d"
-			class="ingredient-input flex-1 bg-surface-3 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent" />
-		<button type="button" class="text-zinc-600 hover:text-red-400 transition-colors shrink-0"
-			onclick="document.getElementById('ingredient-row-%d').remove()" aria-label="Remove ingredient">
-			<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-				<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-			</svg>
-		</button>
-	</div>`, idx, idx+1, idx)
+	if err := meals.IngredientRow(idx, "").Render(r.Context(), w); err != nil {
+		slog.Error("render ingredient row", "err", err)
+	}
 }
 
 // HandleInstructionRow returns a single instruction textarea row partial (HTMX target).
@@ -463,18 +459,9 @@ func (h *MealsHandler) HandleInstructionRow(w http.ResponseWriter, r *http.Reque
 	idxStr := r.URL.Query().Get("idx")
 	idx, _ := strconv.Atoi(idxStr)
 
-	w.Header().Set("Content-Type", "text/html")
-	_, _ = fmt.Fprintf(w, `<div class="flex items-start gap-2" id="instruction-row-%d">
-		<span class="mt-2.5 text-xs font-medium text-zinc-500 w-6 text-right shrink-0">%d.</span>
-		<textarea name="instructions" rows="2" placeholder="Step %d..."
-			class="instruction-input flex-1 bg-surface-3 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent resize-none"></textarea>
-		<button type="button" class="mt-2 text-zinc-600 hover:text-red-400 transition-colors shrink-0"
-			onclick="document.getElementById('instruction-row-%d').remove()" aria-label="Remove step">
-			<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-				<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-			</svg>
-		</button>
-	</div>`, idx, idx+1, idx+1, idx)
+	if err := meals.InstructionRow(idx, "").Render(r.Context(), w); err != nil {
+		slog.Error("render instruction row", "err", err)
+	}
 }
 
 // HandleSourceRow returns a blank source row partial (HTMX target).

@@ -1,0 +1,91 @@
+package components
+
+import "github.com/craicoverflow/beili/internal/models"
+
+// Go makes an element open an in-app page in #main-content. It sets href too,
+// so a link still works before htmx loads and can be opened in a new tab.
+func Go(url string) templ.Attributes {
+	return templ.Attributes{
+		"href":        url,
+		"hx-get":      url,
+		"hx-target":   "#main-content",
+		"hx-swap":     "innerHTML",
+		"hx-push-url": "true",
+	}
+}
+
+// icons holds the contents of 24×24 outline icons (Heroicons).
+var icons = map[string]string{
+	"back":      `<path d="M15.75 19.5L8.25 12l7.5-7.5"/>`,
+	"book":      `<path d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/>`,
+	"bowl":      `<path d="M3 11.5h18M4 11.5a8 8 0 0016 0M9 4.5c-.9 1.2.9 2.3 0 3.7M12.5 4.5c-.9 1.2.9 2.3 0 3.7M16 4.5c-.9 1.2.9 2.3 0 3.7M9 20h6"/>`,
+	"calendar":  `<path d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5"/>`,
+	"check":     `<path d="M5 13l4 4L19 7"/>`,
+	"clipboard": `<path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>`,
+	"clock":     `<path d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/>`,
+	"close":     `<path d="M6 18L18 6M6 6l12 12"/>`,
+	"copy":      `<path d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25"/>`,
+	"edit":      `<path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125"/>`,
+	"forward":   `<path d="M8.25 4.5l7.5 7.5-7.5 7.5"/>`,
+	"inbox":     `<path d="M2.25 13.5h3.86a2.25 2.25 0 012.012 1.244l.256.512a2.25 2.25 0 002.013 1.244h3.218a2.25 2.25 0 002.013-1.244l.256-.512a2.25 2.25 0 012.013-1.244h3.859m-19.5.338V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 00-2.15-1.588H6.911a2.25 2.25 0 00-2.15 1.588L2.35 13.177a2.25 2.25 0 00-.1.661z"/>`,
+	"link":      `<path d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244"/>`,
+	"list":      `<path d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm0 5.25h.007v.008H3.75V12zm0 5.25h.007v.008H3.75v-.008z"/>`,
+	"more":      `<path d="M6.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM12.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM18.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"/>`,
+	"people":    `<path d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"/>`,
+	"play":      `<path fill="currentColor" d="M8 5.14v13.72a1 1 0 001.5.86l11.43-6.86a1 1 0 000-1.72L9.5 4.28A1 1 0 008 5.14z"/>`,
+	"plus":      `<path d="M12 4.5v15m7.5-7.5h-15"/>`,
+	"print":     `<path d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659"/>`,
+	"refresh":   `<path d="M16.023 9.348h4.992V4.356M2.985 19.644v-4.992h4.992m-4.992 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182"/>`,
+	"search":    `<path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>`,
+	"share":     `<path d="M9 8.25H7.5a2.25 2.25 0 00-2.25 2.25v9a2.25 2.25 0 002.25 2.25h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25H15m0-3l-3-3m0 0l-3 3m3-3V15"/>`,
+	"shuffle":   `<path d="M3 7h3.5c1.6 0 3 .8 3.9 2.1l3.2 5.8c.9 1.3 2.3 2.1 3.9 2.1H21m0 0l-3-3m3 3l-3 3M3 17h3.5c1.3 0 2.5-.5 3.3-1.4M21 7h-3.5c-1.3 0-2.5.5-3.3 1.4M21 7l-3-3m3 3l-3 3"/>`,
+	"trash":     `<path d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/>`,
+	"transfer":  `<path d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/>`,
+	"undo":      `<path d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/>`,
+	"warning":   `<path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>`,
+}
+
+// Icon draws a decorative icon. Whatever contains it needs its own text or label.
+templ Icon(name string, class string) {
+	<svg class={ class } fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		@templ.Raw(icons[name])
+	</svg>
+}
+
+templ Star(class string) {
+	<svg class={ class } viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+		<path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+	</svg>
+}
+
+// BackButton returns to the page a screen belongs under.
+templ BackButton(url string, label string) {
+	<a { Go(url)... } class="icon-btn -ml-2.5" aria-label={ label }>
+		@Icon("back", "h-6 w-6")
+	</a>
+}
+
+// HasPhoto reports whether Photo has a picture to show for a meal.
+func HasPhoto(meal *models.Meal) bool { return photoURL(meal) != "" }
+
+// photoURL is the picture that stands for a meal, or "" if it has none.
+func photoURL(meal *models.Meal) string {
+	if meal.ImageURL != "" {
+		return meal.ImageURL
+	}
+	if src := meal.VideoSource(); src != nil {
+		return src.VideoThumbnailURL()
+	}
+	return ""
+}
+
+// Photo fills its container, which must be positioned and sized. The bowl shows
+// for meals without a picture and when the picture's site no longer serves it.
+templ Photo(meal *models.Meal, iconClass string) {
+	<span class="absolute inset-0 flex items-center justify-center bg-surface-3 text-ui-border-medium">
+		@Icon("bowl", iconClass)
+	</span>
+	if url := photoURL(meal); url != "" {
+		<img src={ url } alt="" class="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async"/>
+	}
+}

@@ -55,9 +55,9 @@ func amounts(c shopping.Compared) string {
 // plan and the list as they are now. Names come from recipes and from
 // OurGroceries, so they must only ever be rendered escaped.
 templ ShoppingReview(d ShoppingData, basePath string) {
-	<div class="max-w-2xl flex flex-col gap-4">
+	<div class="mx-auto max-w-2xl flex flex-col gap-4">
 		<div>
-			<h1 class="text-2xl font-bold text-ui-text">Shopping</h1>
+			<h1 class="page-title">Shopping</h1>
 			<p class="text-sm text-ui-muted">{ d.DateRange }</p>
 		</div>
 		if d.Notice != "" {
@@ -88,7 +88,7 @@ templ ShoppingReview(d ShoppingData, basePath string) {
 				<input type="hidden" name="sends" value={ strconv.Itoa(d.Sends) }/>
 				@shoppingLines(d.Lines)
 				<div>
-					<button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 bg-accent hover:bg-accent-hover text-white text-sm font-semibold rounded-lg transition-colors">
+					<button type="submit" class="btn btn-primary">
 						Add to OurGroceries
 					</button>
 				</div>
@@ -104,14 +104,14 @@ templ ShoppingReview(d ShoppingData, basePath string) {
 }
 
 templ shoppingLines(lines []shopping.Compared) {
-	<ul class="space-y-3 bg-surface-2 border border-ui-border-strong rounded-xl p-4">
+	<ul class="card space-y-4 p-4">
 		for _, c := range lines {
 			<li>
 				if c.Status == shopping.StatusCovered {
 					<div class="min-w-0">
 						<span class="text-sm text-ui-muted">{ c.Item.Name }</span>
 						<span class="block text-xs text-ui-muted">Already on the list</span>
-						<span class="block text-xs text-ui-dim">{ strings.Join(c.Item.Meals, ", ") }</span>
+						<span class="block text-xs text-ui-muted">{ strings.Join(c.Item.Meals, ", ") }</span>
 					</div>
 				} else {
 					<label class="flex items-start gap-2.5 cursor-pointer">
@@ -120,7 +120,7 @@ templ shoppingLines(lines []shopping.Compared) {
 							name="item"
 							value={ itemValue(c) }
 							checked?={ c.Status != shopping.StatusCheck }
-							class="h-4 w-4 shrink-0 rounded border-ui-border-medium bg-surface-3 text-accent focus:ring-accent focus:ring-offset-0 cursor-pointer"
+							class="tick"
 						/>
 						<div class="min-w-0">
 							<span class="text-sm text-ui-text">{ c.Item.Name }</span>
@@ -135,7 +135,7 @@ templ shoppingLines(lines []shopping.Compared) {
 										<span class="block text-xs text-ui-subtext">Add { c.ToAdd.String() }</span>
 									}
 							}
-							<span class="block text-xs text-ui-dim">{ strings.Join(c.Item.Meals, ", ") }</span>
+							<span class="block text-xs text-ui-muted">{ strings.Join(c.Item.Meals, ", ") }</span>
 						</div>
 					</label>
 				}
@@ -147,8 +147,8 @@ templ shoppingLines(lines []shopping.Compared) {
 // UnreadableShopping is shown for a shopping proposal whose request cannot be
 // read: there is nothing left to do but discard it.
 templ UnreadableShopping(id string, basePath string) {
-	<div class="max-w-2xl flex flex-col gap-4">
-		<h1 class="text-2xl font-bold text-ui-text">Unreadable shopping list</h1>
+	<div class="mx-auto max-w-2xl flex flex-col gap-4">
+		<h1 class="page-title">Unreadable shopping list</h1>
 		@discardForm(id, basePath)
 	</div>
 }
