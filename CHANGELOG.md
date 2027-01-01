@@ -1,6 +1,17 @@
 # Béilí Changelog
 
-## v1.18.x (current)
+## v1.19.x (current)
+
+### v1.19.0
+- Added: Cook Mode. "Start cooking" on a recipe shows one full-screen step at a time; swipe, or use Back and Next
+- Added: in Cook Mode, tap an ingredient in a step to see how much you need, how it is prepared and which steps use it. Each step also lists its own ingredients, and the full list can be ticked off
+- Added: tap a time such as "10 minutes" to start a timer. Several can run at once, and they carry on if you leave Cook Mode
+- Added: Cook Mode keeps the chosen servings, and reopens at the step you were on for six hours
+- Added: a "Keep screen on" button that shows whether the screen is really being kept on
+- Fixed: the screen could still lock on iPhone while a recipe was open
+- Fixed: the A− and A+ buttons did nothing when a recipe was opened from inside the app. They now change text only, and can go smaller than the normal size
+
+## v1.18.x
 
 ### v1.18.0
 - Added: Claude can read the meal plan over MCP with `get_meal_plan`
