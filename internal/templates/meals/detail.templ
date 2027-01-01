@@ -7,124 +7,278 @@ import (
 )
 
 templ Detail(meal *models.Meal, basePath string, shoppingWebhook bool, isHA bool) {
-	<article class="mx-auto max-w-3xl" data-recipe data-keep-awake>
-		@detailHero(meal, basePath)
-		<header class="mt-5">
-			<h1 class="page-title">{ meal.Name }</h1>
-			<p class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ui-muted">
-				if meal.PrepTime != nil {
-					<span>Prep <span class="font-semibold text-ui-text">{ models.FormatMinutes(*meal.PrepTime) }</span></span>
-				}
-				if meal.CookTime != nil {
-					<span>Cook <span class="font-semibold text-ui-text">{ models.FormatMinutes(*meal.CookTime) }</span></span>
-				}
-				if meal.Cuisine != "" {
-					<span>{ meal.Cuisine }</span>
-				}
-				for _, mt := range meal.MealTypes {
-					<span>{ mt.Label() }</span>
-				}
-			</p>
-			if meal.ParentMealID != nil && meal.ParentName != "" {
-				<p class="mt-2 text-sm text-ui-muted">
-					Revised from
-					<a { components.Go(basePath + "/meals/" + *meal.ParentMealID)... } class="font-medium text-accent hover:underline">{ meal.ParentName }</a>
-				</p>
-			}
-			if meal.ForkCount > 0 {
-				<p class="mt-2 text-sm text-ui-muted">
-					Superseded by { models.Pluralize(meal.ForkCount, "revised version") }
-				</p>
-			}
-			<div class="mt-5 flex gap-2.5">
+	<div class="max-w-3xl" data-keep-awake>
+		<!-- Header -->
+		<div class="mb-6">
+			<!-- Title row -->
+			<div class="flex items-start gap-4 mb-3">
+				<a
+					href={ templ.SafeURL(basePath + "/meals") }
+					hx-get={ basePath + "/meals" }
+					hx-target="#main-content"
+					hx-swap="innerHTML"
+					hx-push-url="true"
+					class="mt-1 text-ui-muted hover:text-ui-subtext transition-colors shrink-0"
+				>
+					<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+						<path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"/>
+					</svg>
+				</a>
+				<div>
+					<h1 class="text-2xl font-bold text-ui-text">{ meal.Name }</h1>
+					if meal.Cuisine != "" {
+						<p class="text-ui-muted text-sm mt-0.5">{ meal.Cuisine }</p>
+					}
+					if meal.ParentMealID != nil && meal.ParentName != "" {
+						<p class="text-ui-muted text-sm mt-0.5">
+							Revised from
+							<a
+								href={ templ.SafeURL(basePath + "/meals/" + *meal.ParentMealID) }
+								hx-get={ basePath + "/meals/" + *meal.ParentMealID }
+								hx-target="#main-content"
+								hx-swap="innerHTML"
+								hx-push-url="true"
+								class="text-accent hover:underline"
+							>{ meal.ParentName }</a>
+						</p>
+					}
+					if meal.ForkCount > 0 {
+						<p class="text-ui-muted text-sm mt-0.5">
+							Superseded by { models.Pluralize(meal.ForkCount, "revised version") }
+						</p>
+					}
+				</div>
+			</div>
+			<!-- Actions row -->
+			<div class="flex items-center gap-2 flex-wrap pl-9">
 				if hasSteps(meal) {
 					<a
-						{ components.Go(basePath + "/meals/" + meal.ID + "/cook")... }
+						href={ templ.SafeURL(basePath + "/meals/" + meal.ID + "/cook") }
+						hx-get={ basePath + "/meals/" + meal.ID + "/cook" }
+						hx-target="#main-content"
+						hx-swap="innerHTML"
+						hx-push-url="true"
 						if meal.Servings != nil {
 							hx-vals="js:{servings: document.getElementById('servings-control')?.dataset.current}"
 						}
-						class="btn btn-primary min-h-[3.25rem] flex-1 text-base"
+						class="inline-flex items-center gap-1.5 px-4 py-2 bg-accent hover:bg-accent-hover border border-accent text-white text-sm font-semibold rounded-lg transition-colors"
 					>
-						@components.Icon("play", "h-5 w-5")
+						<svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M8 5.14v13.72a1 1 0 001.5.86l11.43-6.86a1 1 0 000-1.72L9.5 4.28A1 1 0 008 5.14z"/>
+						</svg>
 						Start cooking
 					</a>
 				}
+				@textSizeControls()
+				@keepAwakeToggle(true)
 				<button
 					type="button"
-					class="btn btn-secondary min-h-[3.25rem] flex-1 text-base"
+					onclick="(function(btn){var p=btn.dataset.copyPath;var url=p?window.location.origin+p:window.location.href;navigator.clipboard.writeText(url).then(function(){var orig=btn.innerHTML;btn.innerHTML='Copied!';setTimeout(function(){btn.innerHTML=orig;},2000);});})(this)"
+					if isHA {
+						data-copy-path={ "/hassio/ingress/beili/meals/" + meal.ID }
+					}
+					class="inline-flex items-center gap-1.5 px-3 py-2 bg-surface-3 border border-ui-border text-ui-subtext hover:text-ui-text hover:border-ui-border-medium text-sm rounded-lg transition-colors"
+					title="Copy link to this recipe"
+				>
+					<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+						<path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244"/>
+					</svg>
+					<span class="hidden sm:inline">Copy link</span>
+				</button>
+				<button
+					class="inline-flex items-center gap-1.5 px-3 py-2 bg-surface-3 border border-ui-border text-ui-subtext hover:text-ui-text hover:border-ui-border-medium text-sm rounded-lg transition-colors"
 					hx-get={ basePath + "/plan/add-to-plan?meal_id=" + meal.ID }
 					hx-target="#modal-container"
 					hx-swap="innerHTML"
 					hx-vals="js:{servings: document.getElementById('servings-control')?.dataset.current}"
 				>
-					@components.Icon("calendar", "h-5 w-5")
-					Add to plan
+					<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+						<path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5m-9-6h.008v.008H12v-.008zM12 15h.008v.008H12V15zm0 2.25h.008v.008H12v-.008zM9.75 15h.008v.008H9.75V15zm0 2.25h.008v.008H9.75v-.008zM7.5 15h.008v.008H7.5V15zm0 2.25h.008v.008H7.5v-.008zm6.75-4.5h.008v.008h-.008v-.008zm0 2.25h.008v.008h-.008V15zm0 2.25h.008v.008h-.008v-.008zm2.25-4.5h.008v.008H16.5v-.008zm0 2.25h.008v.008H16.5V15z"/>
+					</svg>
+					<span class="hidden sm:inline">Add to plan</span>
+				</button>
+				<a
+					href={ templ.SafeURL(basePath + "/meals/" + meal.ID + "/edit") }
+					hx-get={ basePath + "/meals/" + meal.ID + "/edit" }
+					hx-target="#main-content"
+					hx-swap="innerHTML"
+					hx-push-url="true"
+					class="inline-flex items-center gap-1.5 px-3 py-2 bg-surface-3 border border-ui-border text-ui-subtext hover:text-ui-text hover:border-ui-border-medium text-sm rounded-lg transition-colors"
+				>
+					<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+						<path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125"/>
+					</svg>
+					<span class="hidden sm:inline">Edit</span>
+				</a>
+				<button
+					class="inline-flex items-center gap-1.5 px-3 py-2 bg-surface-3 border border-ui-border text-ui-subtext hover:text-ui-text hover:border-ui-border-medium text-sm rounded-lg transition-colors"
+					hx-post={ basePath + "/meals/" + meal.ID + "/duplicate" }
+					hx-confirm={ "Duplicate \"" + meal.Name + "\"?" }
+				>
+					<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+						<path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75"/>
+					</svg>
+					<span class="hidden sm:inline">Duplicate</span>
+				</button>
+				<button
+					class="inline-flex items-center gap-1.5 px-3 py-2 bg-surface-3 border border-red-900/50 text-red-400 hover:text-red-300 hover:bg-red-950/40 hover:border-red-800 text-sm rounded-lg transition-colors"
+					hx-delete={ basePath + "/meals/" + meal.ID }
+					hx-confirm={ "Delete \"" + meal.Name + "\"? This cannot be undone." }
+					hx-push-url={ basePath + "/meals" }
+				>
+					<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+						<path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/>
+					</svg>
+					<span class="hidden sm:inline">Delete</span>
 				</button>
 			</div>
-			if meal.Description != "" {
-				<p class="recipe-text mt-5"><span class="text-sm leading-relaxed text-ui-subtext">{ meal.Description }</span></p>
-			}
-		</header>
+		</div>
 
-		<div id="recipe-content" class="recipe-text mt-8 space-y-8">
-			<div class="space-y-4">
-				<div class="flex flex-wrap items-center justify-between gap-3">
-					if meal.Servings != nil {
-						@ServingsControl(meal, *meal.Servings, basePath)
-					}
-					<div class="flex items-center gap-2">
-						@textSizeControls()
-						@keepAwakeToggle(false)
+		<div id="add-to-plan-toast" class="hidden fixed bottom-4 right-4 z-50 px-4 py-3 bg-surface-2 border border-ui-border rounded-lg shadow-lg text-sm text-green-500">
+			Added to meal plan.
+		</div>
+
+		<div id="recipe-content" class="recipe-text space-y-8">
+			<!-- Hero image / video embed -->
+			if vidSrc := meal.VideoSource(); vidSrc != nil {
+				if vidSrc.Type == models.SourceTypeInstagram || models.IsInstagramURL(vidSrc.URL) {
+					<a
+						href={ templ.SafeURL(vidSrc.URL) }
+						target="_blank"
+						rel="noopener noreferrer"
+						class="group relative block rounded-xl overflow-hidden border border-ui-border-strong aspect-video bg-surface"
+					>
+						if meal.ImageURL != "" {
+							<img src={ meal.ImageURL } alt={ meal.Name } class="w-full h-full object-cover"/>
+							<div class="absolute inset-0 bg-black/30 group-hover:bg-black/40 transition"></div>
+						} else {
+							<div class="absolute inset-0 bg-gradient-to-br from-pink-500 via-fuchsia-500 to-orange-400"></div>
+						}
+						<div class="absolute inset-0 flex items-center justify-center">
+							<span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/95 text-gray-900 text-sm font-medium shadow">
+								<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+									<rect x="3" y="3" width="18" height="18" rx="5"/>
+									<circle cx="12" cy="12" r="4"/>
+									<circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
+								</svg>
+								Watch on Instagram
+							</span>
+						</div>
+					</a>
+				} else if embed := vidSrc.VideoEmbedURL(); embed != "" {
+					<div class="rounded-xl overflow-hidden border border-ui-border-strong aspect-video bg-surface">
+						<iframe
+							src={ templ.SafeURL(embed) }
+							title={ meal.Name }
+							class="w-full h-full"
+							allowfullscreen
+							loading="lazy"
+						></iframe>
 					</div>
+				}
+			} else if meal.ImageURL != "" {
+				<div class="rounded-xl overflow-hidden border border-ui-border-strong aspect-video bg-surface">
+					<img
+						src={ meal.ImageURL }
+						alt={ meal.Name }
+						class="w-full h-full object-cover"
+						loading="lazy"
+					/>
 				</div>
-				if len(meal.Ingredients) > 0 {
-					@IngredientsSection(meal, meal.Ingredients, shoppingWebhook, basePath, false)
-				} else {
-					<p class="card p-4 text-sm text-ui-muted">
-						No ingredients yet.
-						<a { components.Go(basePath + "/meals/" + meal.ID + "/edit")... } class="font-semibold text-accent">Add some</a>
-					</p>
+			}
+
+			<!-- Cook status + rating -->
+			<div class="space-y-2">
+				@components.CookStatus(meal.ID, meal.LastCooked, basePath)
+				<div class="flex items-center gap-2 py-2.5 px-4 bg-surface-2 border border-ui-border-strong rounded-lg">
+					<span class="text-sm text-ui-muted">Rating</span>
+					@components.StarRatingInline(meal.ID, meal.UserRating, meal.AverageRating, meal.RatingCount, basePath)
+				</div>
+			</div>
+
+			<!-- Cooking feedback (loaded separately so it also works in the random view) -->
+			<div
+				hx-get={ basePath + "/meals/" + meal.ID + "/feedback" }
+				hx-trigger="load"
+				hx-swap="outerHTML"
+			></div>
+
+			<!-- Meta row: meal types, times -->
+			<div class="flex flex-wrap items-center gap-3">
+				for _, mt := range meal.MealTypes {
+					<span class="inline-block text-xs px-2.5 py-1 rounded-full bg-surface-3 text-ui-subtext border border-ui-border">
+						{ mt.Label() }
+					</span>
+				}
+				if meal.PrepTime != nil {
+					<span class="flex items-center gap-1 text-sm text-ui-muted">
+						<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+							<path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
+						</svg>
+						Prep: { models.FormatMinutes(*meal.PrepTime) }
+					</span>
+				}
+				if meal.CookTime != nil {
+					<span class="flex items-center gap-1 text-sm text-ui-muted">
+						<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+							<path stroke-linecap="round" stroke-linejoin="round" d="M15.362 5.214A8.252 8.252 0 0112 21 8.25 8.25 0 016.038 7.048 8.287 8.287 0 009 9.6a8.983 8.983 0 013.361-6.867 8.21 8.21 0 003 2.48z"/>
+						</svg>
+						Cook: { models.FormatMinutes(*meal.CookTime) }
+					</span>
+				}
+				if meal.Servings != nil {
+					@ServingsControl(meal, *meal.Servings, basePath)
 				}
 			</div>
 
+			<!-- Description -->
+			if meal.Description != "" {
+				<p class="text-ui-subtext text-sm leading-relaxed">{ meal.Description }</p>
+			}
+
+			<!-- Ingredients -->
+			if len(meal.Ingredients) > 0 {
+				@IngredientsSection(meal, meal.Ingredients, shoppingWebhook, basePath, false)
+			} else {
+				<p class="text-sm text-ui-dim italic">
+					No ingredients yet —
+					<a
+						href={ templ.SafeURL(basePath + "/meals/" + meal.ID + "/edit") }
+						hx-get={ basePath + "/meals/" + meal.ID + "/edit" }
+						hx-target="#main-content"
+						hx-swap="innerHTML"
+						hx-push-url="true"
+						class="underline hover:text-ui-subtext transition-colors"
+					>add some</a>
+				</p>
+			}
+
+			<!-- Instructions -->
 			if len(meal.Instructions) > 0 {
 				@InstructionsSection(meal.Instructions, false)
 			}
 
-			if meal.Notes != "" {
-				<section>
-					<h2 class="section-title mb-2">Notes</h2>
-					<p class="whitespace-pre-wrap text-sm leading-relaxed text-ui-subtext">{ meal.Notes }</p>
-				</section>
-			}
-
-			<section>
-				<h2 class="section-title mb-3">Cooked it?</h2>
-				<div class="card divide-y divide-ui-border-strong px-4">
-					@components.CookStatus(meal.ID, meal.LastCooked, basePath)
-					@components.StarRatingInline(meal.ID, meal.UserRating, meal.AverageRating, meal.RatingCount, basePath)
-				</div>
-				<!-- Cooking feedback (loaded separately so it also works in the random view) -->
-				<div
-					hx-get={ basePath + "/meals/" + meal.ID + "/feedback" }
-					hx-trigger="load"
-					hx-swap="outerHTML"
-				></div>
-			</section>
-
+			<!-- Sources -->
 			if len(meal.Sources) > 0 {
 				<section>
-					<h2 class="section-title mb-3">Source</h2>
-					<div class="space-y-2.5">
+					<h2 class="text-base font-semibold text-ui-text mb-3">Sources</h2>
+					<div class="space-y-3">
 						for _, src := range meal.Sources {
 							@sourceCard(src)
 						}
 					</div>
 				</section>
 			}
+
+			<!-- Notes -->
+			if meal.Notes != "" {
+				<section>
+					<h2 class="text-base font-semibold text-ui-text mb-2">Notes</h2>
+					<p class="text-ui-muted text-sm leading-relaxed whitespace-pre-wrap">{ meal.Notes }</p>
+				</section>
+			}
 		</div>
-	</article>
-	@detailMenu(meal, basePath, isHA)
+	</div>
 	<script>
 	(function() {
 		var ctrl = document.getElementById('servings-control');
@@ -137,127 +291,10 @@ templ Detail(meal *models.Meal, basePath string, shoppingWebhook bool, isHA bool
 		}
 		document.body.addEventListener('htmx:afterSettle', function() {
 			var el = document.getElementById('servings-control');
-			// This listener outlives the page, so check it is still this recipe.
-			if (el && el.dataset.current && 'servings-' + el.dataset.id === key) localStorage.setItem(key, el.dataset.current);
+			if (el && el.dataset.current) localStorage.setItem(key, el.dataset.current);
 		});
 	})();
 	</script>
-}
-
-// detailHero is the recipe's photo or video with the page's buttons over it.
-templ detailHero(meal *models.Meal, basePath string) {
-	<div class="hero relative overflow-hidden bg-surface-3 md:rounded-3xl">
-		if embed := videoEmbed(meal); embed != "" {
-			<!-- The player has controls of its own, so the buttons go above it. -->
-			<div class="flex justify-between bg-surface p-2" style="padding-top:calc(0.5rem + var(--safe-top))">
-				@heroBack(basePath, "icon-btn")
-				@heroMenu("icon-btn")
-			</div>
-			<div class="aspect-video">
-				<iframe src={ templ.SafeURL(embed) } title={ meal.Name } class="h-full w-full" allowfullscreen loading="lazy"></iframe>
-			</div>
-		} else {
-			<div
-				class={
-					"relative",
-					templ.KV("aspect-[4/3] md:aspect-[2/1]", components.HasPhoto(meal)),
-					templ.KV("h-44", !components.HasPhoto(meal)),
-				}
-			>
-				@components.Photo(meal, "h-16 w-16")
-				if src := meal.VideoSource(); src != nil {
-					<a
-						href={ templ.SafeURL(src.URL) }
-						target="_blank"
-						rel="noopener noreferrer"
-						class="absolute inset-0 flex items-center justify-center bg-black/25"
-					>
-						<span class="btn bg-white text-stone-900 shadow-float">
-							@components.Icon("play", "h-4 w-4")
-							Watch on { src.Type.Label() }
-						</span>
-					</a>
-				}
-			</div>
-			<div class="absolute inset-x-0 top-0 flex justify-between p-3" style="padding-top:calc(0.75rem + var(--safe-top))">
-				@heroBack(basePath, heroButton)
-				@heroMenu(heroButton)
-			</div>
-		}
-	</div>
-}
-
-const heroButton = "flex h-11 w-11 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition active:scale-90"
-
-// videoEmbed is the player address for a recipe's video, or "" if it has none
-// or can only be watched on its own site.
-func videoEmbed(meal *models.Meal) string {
-	src := meal.VideoSource()
-	if src == nil || src.Type == models.SourceTypeInstagram || models.IsInstagramURL(src.URL) {
-		return ""
-	}
-	return src.VideoEmbedURL()
-}
-
-templ heroBack(basePath string, class string) {
-	<a { components.Go(basePath + "/meals")... } class={ class } aria-label="Back to meals">
-		@components.Icon("back", "h-6 w-6")
-	</a>
-}
-
-templ heroMenu(class string) {
-	<button type="button" class={ class } data-open-sheet="recipe-menu" aria-haspopup="dialog" aria-label="More options">
-		@components.Icon("more", "h-6 w-6")
-	</button>
-}
-
-templ detailMenu(meal *models.Meal, basePath string, isHA bool) {
-	<dialog id="recipe-menu" class="sheet" aria-label="Recipe options">
-		<div class="sheet-grip"></div>
-		<div class="sheet-foot overflow-y-auto px-3 pt-3">
-			<a { components.Go(basePath + "/meals/" + meal.ID + "/edit")... } class="menu-row">
-				@components.Icon("edit", "h-6 w-6 text-ui-muted")
-				Edit
-			</a>
-			<button
-				type="button"
-				class="menu-row"
-				data-close-sheet
-				data-share-title={ meal.Name }
-				if isHA {
-					data-share-recipe={ "/hassio/ingress/beili/meals/" + meal.ID }
-				} else {
-					data-share-recipe={ basePath + "/meals/" + meal.ID }
-				}
-			>
-				@components.Icon("share", "h-6 w-6 text-ui-muted")
-				Share link
-			</button>
-			<button
-				type="button"
-				class="menu-row"
-				data-close-sheet
-				hx-post={ basePath + "/meals/" + meal.ID + "/duplicate" }
-				hx-confirm={ "Duplicate \"" + meal.Name + "\"?" }
-				hx-target="#main-content"
-				hx-push-url="true"
-			>
-				@components.Icon("copy", "h-6 w-6 text-ui-muted")
-				Duplicate
-			</button>
-			<button
-				type="button"
-				class="menu-row text-bad"
-				data-close-sheet
-				hx-delete={ basePath + "/meals/" + meal.ID }
-				hx-confirm={ "Delete \"" + meal.Name + "\"? This cannot be undone." }
-				hx-push-url={ basePath + "/meals" }
-			>
-				@components.Icon("trash", "h-6 w-6")
-				Delete
-			</button>
-		</div>
-	</dialog>
 }
 
 func servingsLabel(n int) string {
@@ -272,7 +309,7 @@ func servingsLabel(n int) string {
 // swaps the ingredient and instruction lists.
 templ ServingsControl(meal *models.Meal, current int, basePath string) {
 	<div
-		class="stepper"
+		class="flex items-center gap-1.5"
 		id="servings-control"
 		data-id={ meal.ID }
 		data-base={ fmt.Sprintf("%d", *meal.Servings) }
@@ -285,12 +322,13 @@ templ ServingsControl(meal *models.Meal, current int, basePath string) {
 			hx-target="#servings-control"
 			hx-swap="outerHTML"
 			disabled?={ current <= 1 }
+			class="w-6 h-6 flex items-center justify-center rounded bg-surface-3 border border-ui-border text-ui-muted hover:text-ui-text hover:border-ui-border-medium transition-colors text-sm leading-none disabled:opacity-40"
 			aria-label="Decrease servings"
 		>−</button>
-		<span class="min-w-[5.5rem] text-center text-sm font-semibold leading-tight text-ui-text" id="servings-label">
+		<span class="text-sm text-ui-muted min-w-[8.5rem] text-center shrink-0" id="servings-label">
 			{ servingsLabel(current) }
 			if current != *meal.Servings {
-				<span class="block text-xs font-normal text-ui-muted">{ fmt.Sprintf("recipe is for %d", *meal.Servings) }</span>
+				<span class="text-ui-dim">{ fmt.Sprintf(" (from %d)", *meal.Servings) }</span>
 			}
 		</span>
 		<button
@@ -298,6 +336,7 @@ templ ServingsControl(meal *models.Meal, current int, basePath string) {
 			hx-get={ fmt.Sprintf("%s/meals/%s/scale?servings=%d", basePath, meal.ID, current+1) }
 			hx-target="#servings-control"
 			hx-swap="outerHTML"
+			class="w-6 h-6 flex items-center justify-center rounded bg-surface-3 border border-ui-border text-ui-muted hover:text-ui-text hover:border-ui-border-medium transition-colors text-sm leading-none"
 			aria-label="Increase servings"
 		>+</button>
 	</div>
@@ -313,41 +352,52 @@ templ IngredientsSection(meal *models.Meal, ingredients []string, shoppingWebhoo
 			hx-swap-oob="true"
 		}
 	>
-		<h2 class="section-title mb-3">Ingredients</h2>
+		<h2 class="text-base font-semibold text-ui-text mb-3">
+			Ingredients
+			<span class="text-ui-dim font-normal text-sm ml-1">({ fmt.Sprintf("%d", len(ingredients)) })</span>
+		</h2>
 		if shoppingWebhook {
 			<form
 				id="shopping-form"
 				hx-post={ basePath + "/meals/" + meal.ID + "/add-to-shopping" }
-				hx-swap="none"
-				hx-on::after-request="if(event.detail.successful) { this.querySelectorAll('input[type=checkbox]').forEach(c => c.checked=false); document.getElementById('shopping-toast').classList.remove('hidden'); setTimeout(() => document.getElementById('shopping-toast')?.classList.add('hidden'), 3000); }"
+				hx-on::after-request="if(event.detail.successful) { this.querySelectorAll('input[type=checkbox]').forEach(c => c.checked=false); document.getElementById('shopping-toast').classList.remove('hidden'); setTimeout(() => document.getElementById('shopping-toast').classList.add('hidden'), 3000); }"
 			>
-				<ul class="card divide-y divide-ui-border-strong" id="ingredients-list">
+				<ul class="space-y-1.5 mb-3" id="ingredients-list">
 					for i, ing := range ingredients {
-						<li>
-							<label class="flex min-h-[3rem] cursor-pointer items-center gap-3 px-4 py-2.5 text-base text-ui-text">
-								<input type="checkbox" name="ingredient" value={ fmt.Sprintf("%d|%s", i, ing) } class="tick"/>
-								<span class="ingredient-text">{ ing }</span>
-							</label>
+						<li class="flex items-center gap-2 text-sm text-ui-subtext">
+							<input
+								type="checkbox"
+								name="ingredient"
+								value={ fmt.Sprintf("%d|%s", i, ing) }
+								class="rounded border-ui-border bg-surface-2 text-accent focus:ring-accent focus:ring-offset-0 shrink-0"
+							/>
+							<span class="ingredient-text">{ ing }</span>
 						</li>
 					}
 				</ul>
-				<div class="mt-3 flex flex-wrap items-center gap-2">
-					<button type="submit" class="btn btn-secondary">
-						@components.Icon("clipboard", "h-5 w-5")
+				<div class="flex items-center gap-3">
+					<button
+						type="submit"
+						class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-accent text-white text-sm rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
+					>
+						<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+							<path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"/>
+						</svg>
 						Add to shopping list
 					</button>
 					<button
 						type="button"
-						class="btn btn-quiet"
+						class="text-xs text-ui-muted hover:text-ui-subtext transition-colors"
 						onclick="this.closest('form').querySelectorAll('input[type=checkbox]').forEach(c => c.checked=true)"
 					>Select all</button>
 				</div>
 			</form>
-			<p id="shopping-toast" class="mt-2 hidden text-sm font-medium text-good" role="status">Added to shopping list.</p>
+			<div id="shopping-toast" class="hidden mt-2 text-sm text-green-500">Added to shopping list.</div>
 		} else {
-			<ul class="card divide-y divide-ui-border-strong" id="ingredients-list">
+			<ul class="space-y-1.5" id="ingredients-list">
 				for _, ing := range ingredients {
-					<li class="px-4 py-3 text-base text-ui-text">
+					<li class="flex items-start gap-2 text-sm text-ui-subtext">
+						<span class="mt-1.5 h-1.5 w-1.5 rounded-full bg-accent shrink-0"></span>
 						<span class="ingredient-text">{ ing }</span>
 					</li>
 				}
@@ -365,14 +415,17 @@ templ InstructionsSection(instructions []string, oob bool) {
 			hx-swap-oob="true"
 		}
 	>
-		<h2 class="section-title mb-3">Method</h2>
-		<ol class="space-y-5" id="instructions-list">
+		<h2 class="text-base font-semibold text-ui-text mb-3">
+			Instructions
+			<span class="text-ui-dim font-normal text-sm ml-1">({ fmt.Sprintf("%d", len(instructions)) })</span>
+		</h2>
+		<ol class="space-y-3" id="instructions-list">
 			for i, step := range instructions {
-				<li class="flex items-start gap-3.5 text-base text-ui-text">
-					<span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-accent/10 font-display text-sm font-bold text-accent">
+				<li class="flex items-start gap-3 text-sm text-ui-subtext">
+					<span class="mt-0.5 flex-none w-6 h-6 rounded-full bg-surface-3 border border-ui-border text-ui-muted text-xs font-semibold flex items-center justify-center">
 						{ fmt.Sprintf("%d", i+1) }
 					</span>
-					<span class="leading-relaxed step-text min-w-0">{ step }</span>
+					<span class="leading-relaxed step-text">{ step }</span>
 				</li>
 			}
 		</ol>
@@ -380,36 +433,48 @@ templ InstructionsSection(instructions []string, oob bool) {
 }
 
 templ sourceCard(src models.Source) {
-	<div class="card flex items-start gap-3 p-4">
+	<div class="flex items-start gap-3 bg-surface-2 border border-ui-border-strong rounded-lg p-3">
 		<span class="mt-0.5 shrink-0 text-ui-muted">
 			switch src.Type {
-				case models.SourceTypeYouTube, models.SourceTypeInstagram:
-					@components.Icon("play", "h-5 w-5")
-				case models.SourceTypeBook:
-					@components.Icon("book", "h-5 w-5")
-				default:
-					@components.Icon("link", "h-5 w-5")
+			case models.SourceTypeYouTube:
+				<svg class="h-4 w-4 text-red-500" viewBox="0 0 24 24" fill="currentColor">
+					<path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 00-.79-.05 6.34 6.34 0 00-6.34 6.34 6.34 6.34 0 006.34 6.34 6.34 6.34 0 006.33-6.34V9.69a8.28 8.28 0 004.85 1.56V7.81a4.85 4.85 0 01-1.08-.88V6.69z"/>
+				</svg>
+			case models.SourceTypeInstagram:
+				<svg class="h-4 w-4 text-pink-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+					<rect x="3" y="3" width="18" height="18" rx="5"/>
+					<circle cx="12" cy="12" r="4"/>
+					<circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
+				</svg>
+			case models.SourceTypeBook:
+				<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/>
+				</svg>
+			default:
+				<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244"/>
+				</svg>
 			}
 		</span>
 		<div class="min-w-0 flex-1">
 			if src.Title != "" {
-				<p class="text-sm font-semibold text-ui-text">{ src.Title }</p>
+				<p class="text-sm font-medium text-ui-text truncate">{ src.Title }</p>
 			}
 			if src.URL != "" {
 				<a
 					href={ templ.SafeURL(src.URL) }
 					target="_blank"
 					rel="noopener noreferrer"
-					class="block truncate py-1 text-sm text-accent hover:underline"
+					class="text-xs text-accent hover:underline truncate block"
 				>{ src.URL }</a>
 			}
 			if src.PageReference != "" {
-				<p class="text-sm text-ui-muted">{ src.PageReference }</p>
+				<p class="text-xs text-ui-muted mt-0.5">{ src.PageReference }</p>
 			}
 			if src.Notes != "" {
-				<p class="text-sm text-ui-muted">{ src.Notes }</p>
+				<p class="text-xs text-ui-muted mt-0.5">{ src.Notes }</p>
 			}
-			<span class="text-xs text-ui-muted">{ src.Type.Label() }</span>
+			<span class="inline-block mt-1 text-xs text-ui-dim">{ src.Type.Label() }</span>
 		</div>
 	</div>
 }

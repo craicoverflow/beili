@@ -23,13 +23,13 @@ func kindLabel(k models.ProposalKind) string {
 // List shows the proposals awaiting review. Names and summaries come from an
 // MCP client, so they must only ever be rendered escaped.
 templ List(items []Item, basePath string) {
-	<div class="mx-auto max-w-2xl">
+	<div class="max-w-2xl">
 		<div class="mb-6">
-			<h1 class="page-title">Pending</h1>
+			<h1 class="text-2xl font-bold text-ui-text">Pending</h1>
 			<p class="text-ui-muted text-sm mt-0.5">Suggested changes waiting for your review.</p>
 		</div>
 		if len(items) == 0 {
-			<p class="card p-6 text-center text-sm text-ui-muted">Nothing pending.</p>
+			<p class="text-ui-muted text-sm">Nothing pending.</p>
 		} else {
 			<ul class="space-y-3">
 				for _, item := range items {
@@ -40,7 +40,7 @@ templ List(items []Item, basePath string) {
 							hx-target="#main-content"
 							hx-swap="innerHTML"
 							hx-push-url="true"
-							class="card block p-4 transition active:scale-[0.99]"
+							class="block p-4 bg-surface-2 border border-ui-border-strong rounded-lg hover:bg-surface-3 transition-colors"
 						>
 							<div class="flex items-center justify-between gap-3">
 								<span class="min-w-0 truncate font-semibold text-ui-text">{ item.Name }</span>

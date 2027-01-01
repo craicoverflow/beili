@@ -36,11 +36,10 @@ func (s *SchemaOrgScraper) Scrape(ctx context.Context, rawURL string) (*RecipeDa
 	// --- Primary: go-recipe library ---
 	result, err := s.scrapeWithGoRecipe(rawURL)
 	if err == nil && result != nil {
-		// go-recipe misses things the page does say: always the category, and on
-		// some sites (BBC Good Food) the photo and servings. Best-effort: if this
-		// second read fails, those stay empty.
-		if page, perr := s.scrapeWithGoQuery(ctx, rawURL); perr == nil && page != nil {
-			fillGaps(result, page)
+		// go-recipe's public API doesn't expose recipeCategory, so fetch it
+		// separately (best-effort — a failure here just leaves MealTypes empty).
+		if mealTypes, ferr := s.fetchCategoryMealTypes(ctx, rawURL); ferr == nil {
+			result.MealTypes = mealTypes
 		}
 		slog.Info("scraped recipe via go-recipe", "url", rawURL, "name", result.Name)
 		return result, nil
@@ -112,38 +111,55 @@ func (s *SchemaOrgScraper) scrapeWithGoRecipe(rawURL string) (*RecipeData, error
 	return data, nil
 }
 
-// fillGaps copies to data what it lacks and from has.
-func fillGaps(data, from *RecipeData) {
-	if data.Name == "" {
-		data.Name = from.Name
+// fetchCategoryMealTypes does a lightweight fetch of rawURL purely to read
+// recipeCategory from its JSON-LD — go-recipe's public Scraper interface
+// doesn't expose it, so this supplements the primary scrape path.
+func (s *SchemaOrgScraper) fetchCategoryMealTypes(ctx context.Context, rawURL string) ([]models.MealType, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
 	}
-	if data.Description == "" {
-		data.Description = from.Description
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; RecipeManager/1.0)")
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return nil, err
 	}
-	if len(data.Ingredients) == 0 {
-		data.Ingredients = from.Ingredients
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("page returned HTTP %d", resp.StatusCode)
 	}
-	if len(data.Instructions) == 0 {
-		data.Instructions = from.Instructions
+
+	doc, err := goquery.NewDocumentFromReader(resp.Body)
+	if err != nil {
+		return nil, err
 	}
-	if data.ImageURL == "" {
-		data.ImageURL = from.ImageURL
-	}
-	if data.PrepTime == nil {
-		data.PrepTime = from.PrepTime
-	}
-	if data.CookTime == nil {
-		data.CookTime = from.CookTime
-	}
-	if data.Servings == nil {
-		data.Servings = from.Servings
-	}
-	if data.Cuisine == "" {
-		data.Cuisine = from.Cuisine
-	}
-	if len(data.MealTypes) == 0 {
-		data.MealTypes = from.MealTypes
-	}
+
+	var mealTypes []models.MealType
+	doc.Find(`script[type="application/ld+json"]`).EachWithBreak(func(_ int, sel *goquery.Selection) bool {
+		raw := strings.TrimSpace(sel.Text())
+		if raw == "" {
+			return true
+		}
+		var candidates []map[string]any
+		var single map[string]any
+		if err := json.Unmarshal([]byte(raw), &single); err == nil {
+			candidates = append(candidates, single)
+		} else {
+			var arr []map[string]any
+			if err := json.Unmarshal([]byte(raw), &arr); err == nil {
+				candidates = append(candidates, arr...)
+			}
+		}
+		for _, obj := range candidates {
+			if r := extractRecipeFromLD(obj); r != nil && len(r.MealTypes) > 0 {
+				mealTypes = r.MealTypes
+				return false
+			}
+		}
+		return true
+	})
+	return mealTypes, nil
 }
 
 // scrapeWithGoQuery manually fetches the page and extracts
@@ -283,12 +299,8 @@ func extractRecipeFromLD(obj map[string]any) *RecipeData {
 		}
 	}
 
-	// recipeYield: can be a string, a number or an array
+	// recipeYield: can be a string or an array
 	switch y := obj["recipeYield"].(type) {
-	case float64:
-		if n := int(y); n > 0 {
-			data.Servings = &n
-		}
 	case string:
 		if n := parseServings(y); n > 0 {
 			data.Servings = &n

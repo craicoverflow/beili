@@ -31,7 +31,7 @@ func NewPlanHandler(ps *store.PlanStore, ms *store.MealStore, cfg config.Config)
 
 // HandleWeek renders the meal plan.
 // Desktop view: ISO week (Mon–Sun) containing the anchor.
-// Mobile view: rolling 7-day window starting at the anchor.
+// Mobile view: rolling 4-day window starting at the anchor.
 // GET /plan?start=2025-04-14   (preferred — anchors mobile rolling view)
 // GET /plan?week=2025-W15      (legacy — anchored to that week's Monday)
 // GET /plan                    (defaults to today)
@@ -41,7 +41,7 @@ func (h *PlanHandler) HandleWeek(w http.ResponseWriter, r *http.Request) {
 	weekStart := mondayOf(mobileStart)
 
 	rangeStart := minDate(weekStart, mobileStart)
-	rangeEnd := maxDate(weekStart.AddDate(0, 0, 7), mobileStart.AddDate(0, 0, 7))
+	rangeEnd := maxDate(weekStart.AddDate(0, 0, 7), mobileStart.AddDate(0, 0, 4))
 
 	entries, err := h.planStore.GetRange(r.Context(), rangeStart, rangeEnd)
 	if err != nil {
@@ -96,7 +96,6 @@ func (h *PlanHandler) HandleAssignModal(w http.ResponseWriter, r *http.Request) 
 		MealType: mealType,
 		Meals:    mealList,
 		BasePath: h.cfg.BasePath,
-		Mobile:   tmplplan.IsMobileView(r.URL.Query().Get("view")),
 	}
 
 	// If triggered by the modal search input (hx-target="#modal-meal-list"),
@@ -222,22 +221,22 @@ func (h *PlanHandler) HandleAssign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if len(allDates) == 1 {
+		entry := &models.MealPlanEntry{ID: entryIDs[0], Date: date, MealType: mealType, Meal: meal, MealID: &mealID, Servings: servings, IsLeftover: primaryIsLeftover}
+		cellData := tmplplan.DayCellData{Date: date, MealType: mealType, Entry: entry, BasePath: h.cfg.BasePath}
+		if err := tmplplan.DayCell(cellData).Render(r.Context(), w); err != nil {
+			slog.Error("render day cell after assign", "err", err)
+		}
+		return
+	}
+
 	cells := make([]tmplplan.DayCellData, len(allDates))
 	for i, d := range allDates {
-		cells[i] = tmplplan.DayCellData{
-			Date:     d,
-			MealType: mealType,
-			Entry:    &models.MealPlanEntry{ID: entryIDs[i], Date: d, MealType: mealType, Meal: meal, MealID: &mealID, Servings: servings, IsLeftover: i > 0 || primaryIsLeftover},
-			BasePath: h.cfg.BasePath,
-			Mobile:   tmplplan.IsMobileView(r.FormValue("view")),
-		}
+		entry := &models.MealPlanEntry{ID: entryIDs[i], Date: d, MealType: mealType, Meal: meal, MealID: &mealID, Servings: servings, IsLeftover: i > 0}
+		cells[i] = tmplplan.DayCellData{Date: d, MealType: mealType, Entry: entry, BasePath: h.cfg.BasePath}
 	}
-	// Set when the plan is not on screen to show the change itself.
-	if r.FormValue("notify") == "true" {
-		w.Header().Set("HX-Trigger", fmt.Sprintf(`{"beili:toast":"Added to plan for %s"}`, primaryDate.Format("Monday 2 January")))
-	}
-	if err := tmplplan.CellsResponse(cells).Render(r.Context(), w); err != nil {
-		slog.Error("render day cells after assign", "err", err)
+	if err := tmplplan.MultiDayCellResponse(cells).Render(r.Context(), w); err != nil {
+		slog.Error("render multi day cells after assign", "err", err)
 	}
 }
 
@@ -259,9 +258,8 @@ func (h *PlanHandler) HandleRemove(w http.ResponseWriter, r *http.Request) {
 		MealType: mealType,
 		Entry:    nil,
 		BasePath: h.cfg.BasePath,
-		Mobile:   tmplplan.IsMobileView(r.URL.Query().Get("view")),
 	}
-	if err := tmplplan.CellsResponse([]tmplplan.DayCellData{cellData}).Render(r.Context(), w); err != nil {
+	if err := tmplplan.DayCell(cellData).Render(r.Context(), w); err != nil {
 		slog.Error("render empty cell after remove", "err", err)
 	}
 }

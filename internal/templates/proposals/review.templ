@@ -108,15 +108,15 @@ func (d EditData) unchanged() bool {
 		d.ReorderedIngredients == nil && d.ReorderedInstructions == nil
 }
 
-const warningClass = "notice notice-bad"
+const warningClass = "bg-red-900 border border-red-700 text-red-100 px-4 py-3 rounded-lg text-sm"
 
 // EditReview shows what an edit proposal would change and offers to apply it.
 // The summary and new values come from an MCP client, so they must only ever be
 // rendered escaped.
 templ EditReview(d EditData, basePath string) {
-	<div class="mx-auto max-w-3xl flex flex-col gap-4">
+	<div class="max-w-3xl flex flex-col gap-4">
 		<div>
-			<h1 class="page-title">{ d.MealName }</h1>
+			<h1 class="text-2xl font-bold text-ui-text">{ d.MealName }</h1>
 			<a
 				href={ templ.SafeURL(basePath + "/meals/" + d.MealID) }
 				hx-get={ basePath + "/meals/" + d.MealID }
@@ -136,8 +136,8 @@ templ EditReview(d EditData, basePath string) {
 			</div>
 		}
 		if d.Summary != "" {
-			<div class="card p-4">
-				<span class="text-xs text-ui-muted">Claude's summary</span>
+			<div class="py-3 px-4 bg-surface-2 border border-ui-border-strong rounded-lg">
+				<span class="text-xs text-ui-dim">Claude's summary</span>
 				<p class="text-ui-text whitespace-pre-wrap">{ d.Summary }</p>
 			</div>
 		}
@@ -148,8 +148,8 @@ templ EditReview(d EditData, basePath string) {
 			<section>
 				<h3 class="text-sm font-semibold text-ui-text mb-2">{ f.Label }</h3>
 				<div class="text-sm">
-					<p class="text-bad line-through whitespace-pre-wrap">{ f.Old }</p>
-					<p class="text-good whitespace-pre-wrap">{ f.New }</p>
+					<p class="text-red-300 line-through whitespace-pre-wrap">{ f.Old }</p>
+					<p class="text-emerald-400 whitespace-pre-wrap">{ f.New }</p>
 				</div>
 			</section>
 		}
@@ -159,10 +159,10 @@ templ EditReview(d EditData, basePath string) {
 		@reordered("Instructions", d.ReorderedInstructions)
 		<form method="post" action={ templ.SafeURL(basePath + "/proposals/" + d.ID + "/update") } class="flex flex-wrap items-center gap-3">
 			<input type="hidden" name="base_updated_at" value={ d.BaseUpdatedAt }/>
-			<button type="submit" class="btn btn-primary">
+			<button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 bg-accent hover:bg-accent-hover text-white text-sm font-semibold rounded-lg transition-colors">
 				Update recipe
 			</button>
-			<button type="submit" formaction={ templ.SafeURL(basePath + "/proposals/" + d.ID + "/fork") } class="btn btn-secondary">
+			<button type="submit" formaction={ templ.SafeURL(basePath + "/proposals/" + d.ID + "/fork") } class="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-3 border border-ui-border text-ui-subtext hover:text-ui-text hover:border-ui-border-medium text-sm rounded-lg transition-colors">
 				Save as new version
 			</button>
 		</form>
@@ -173,7 +173,7 @@ templ EditReview(d EditData, basePath string) {
 templ reordered(title string, lines []string) {
 	if len(lines) > 0 {
 		<section>
-			<h3 class="text-sm section-title mb-2">{ title }</h3>
+			<h3 class="text-sm font-semibold text-ui-text mb-2">{ title }</h3>
 			<p class="text-sm text-ui-muted mb-2">Only the order changed. New order:</p>
 			<ol class="flex flex-col gap-1 text-sm text-ui-subtext">
 				for i, line := range lines {
@@ -186,15 +186,15 @@ templ reordered(title string, lines []string) {
 
 templ discardForm(id string, basePath string) {
 	<form method="post" action={ templ.SafeURL(basePath + "/proposals/" + id + "/discard") }>
-		<button type="submit" class="btn btn-quiet -ml-2">Discard</button>
+		<button type="submit" class="text-sm text-ui-muted hover:text-ui-text">Discard</button>
 	</form>
 }
 
 // DeletedRecipe is shown for an edit whose recipe no longer exists: there is
 // nothing left to do but discard it.
 templ DeletedRecipe(id string, basePath string) {
-	<div class="mx-auto max-w-2xl flex flex-col gap-4">
-		<h1 class="page-title">Recipe deleted</h1>
+	<div class="max-w-2xl flex flex-col gap-4">
+		<h1 class="text-2xl font-bold text-ui-text">Recipe deleted</h1>
 		<p class="text-sm text-ui-muted">This suggestion was for a recipe that no longer exists: the recipe has been deleted, so there is nothing to change.</p>
 		@discardForm(id, basePath)
 	</div>

@@ -78,7 +78,7 @@ func (h *ScrapeHandler) HandleScrape(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data, err := h.fetch(r.Context(), rawURL)
+	data, err := h.scraper.Scrape(r.Context(), rawURL)
 	if err != nil {
 		if errors.Is(err, scraper.ErrNoRecipeFound) {
 			slog.Info("no recipe schema found", "url", rawURL)
@@ -94,20 +94,11 @@ func (h *ScrapeHandler) HandleScrape(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.standardize(r.Context(), data)
+
 	if err := components.ScrapedPreview(data, rawURL, h.cfg.BasePath).Render(r.Context(), w); err != nil {
 		slog.Error("render scraped preview", "err", err)
 	}
-}
-
-// fetch reads the recipe at a URL and standardises it. It returns
-// scraper.ErrNoRecipeFound if the page has none.
-func (h *ScrapeHandler) fetch(ctx context.Context, rawURL string) (*scraper.RecipeData, error) {
-	data, err := h.scraper.Scrape(ctx, rawURL)
-	if err != nil {
-		return nil, err
-	}
-	h.standardize(ctx, data)
-	return data, nil
 }
 
 // standardize rewrites the scraped ingredients into the canonical stored form

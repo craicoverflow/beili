@@ -348,25 +348,3 @@ func TestGoQueryScraper_BBCGoodFoodLasagneFixture(t *testing.T) {
 		t.Errorf("MealTypes = %v, want both dinner and lunch from comma-joined recipeCategory", data.MealTypes)
 	}
 }
-
-func TestFillGaps(t *testing.T) {
-	four, six, ten := 4, 6, 10
-	data := &RecipeData{Name: "Lasagne", Ingredients: []string{"1 onion"}, Servings: &four}
-	fillGaps(data, &RecipeData{
-		Name: "Other", Ingredients: []string{"2 onions"}, Servings: &six, PrepTime: &ten,
-		ImageURL: "https://example.com/l.jpg", MealTypes: []models.MealType{models.MealTypeDinner},
-	})
-	if data.Name != "Lasagne" || data.Ingredients[0] != "1 onion" || *data.Servings != 4 {
-		t.Errorf("replaced what was already there: %+v", data)
-	}
-	if data.ImageURL != "https://example.com/l.jpg" || data.PrepTime == nil || len(data.MealTypes) != 1 {
-		t.Errorf("gaps left: %+v", data)
-	}
-}
-
-func TestExtractRecipe_NumericYield(t *testing.T) {
-	r := extractRecipeFromLD(map[string]any{"@type": "Recipe", "name": "Pie", "recipeYield": float64(6)})
-	if r == nil || r.Servings == nil || *r.Servings != 6 {
-		t.Errorf("got %+v, want 6 servings", r)
-	}
-}
