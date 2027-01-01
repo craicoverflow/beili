@@ -9,9 +9,23 @@ import (
 
 // textSizeControls are the A−/A+ buttons, wired up in static/app.js.
 templ textSizeControls() {
-	<div class="inline-flex shrink-0 items-center rounded-full bg-surface-3">
-		<button type="button" data-text-size="-1" class="h-11 w-11 text-sm font-semibold text-ui-subtext disabled:opacity-40" aria-label="Decrease font size" title="Decrease font size">A−</button>
-		<button type="button" data-text-size="1" class="h-11 w-11 text-lg font-semibold text-ui-subtext disabled:opacity-40" aria-label="Increase font size" title="Increase font size">A+</button>
+	<div class="inline-flex items-center rounded-lg border border-ui-border bg-surface-3 overflow-hidden shrink-0">
+		<button
+			type="button"
+			data-text-size="-1"
+			class="px-2.5 py-2 text-ui-subtext hover:text-ui-text hover:bg-surface-2 transition-colors text-sm font-medium leading-none disabled:opacity-40"
+			aria-label="Decrease font size"
+			title="Decrease font size"
+		>A−</button>
+		<span class="w-px self-stretch bg-ui-border"></span>
+		<button
+			type="button"
+			data-text-size="1"
+			class="px-2.5 py-2 text-ui-subtext hover:text-ui-text hover:bg-surface-2 transition-colors font-medium leading-none disabled:opacity-40"
+			style="font-size:1.1rem"
+			aria-label="Increase font size"
+			title="Increase font size"
+		>A+</button>
 	</div>
 }
 
@@ -24,7 +38,7 @@ templ keepAwakeToggle(label bool) {
 		aria-pressed="false"
 		aria-label="Keep screen on"
 		title="Keep screen on"
-		class="inline-flex h-11 min-w-[2.75rem] shrink-0 items-center justify-center gap-1.5 rounded-full bg-surface-3 text-sm text-ui-subtext transition-colors"
+		class="inline-flex items-center gap-1.5 p-2 bg-surface-3 border border-ui-border text-ui-subtext text-sm rounded-lg transition-colors shrink-0"
 	>
 		<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
 			<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z"/>
@@ -107,7 +121,7 @@ templ Cook(meal *models.Meal, recipe cooking.Recipe, servings int, basePath stri
 											type="button"
 											aria-haspopup="dialog"
 											data-show-ingredients={ fmt.Sprintf("%d", n) }
-											class="min-h-[2.75rem] px-3.5 py-2 rounded-xl bg-surface-2 border border-ui-border text-sm font-medium text-left"
+											class="px-3 py-2 rounded-lg bg-surface-2 border border-ui-border text-sm text-left"
 										>{ ingredientLabel(recipe.Ingredients[n]) }</button>
 									</li>
 								}
@@ -119,11 +133,12 @@ templ Cook(meal *models.Meal, recipe cooking.Recipe, servings int, basePath stri
 			<section data-cook-slide aria-label="Finished" class="w-full shrink-0 h-full overflow-y-auto snap-center snap-always">
 				<div class="max-w-md mx-auto min-h-full px-6 py-6 flex flex-col justify-center gap-4">
 					<div class="text-center">
-						<p class="font-display text-3xl font-bold">All done</p>
+						<p class="text-3xl font-bold">All done</p>
 						<p class="mt-2 text-ui-subtext">Enjoy your { meal.Name }.</p>
 					</div>
-					<div class="card divide-y divide-ui-border-strong px-4">
-						@components.CookStatus(meal.ID, meal.LastCooked, basePath)
+					@components.CookStatus(meal.ID, meal.LastCooked, basePath)
+					<div class="flex items-center gap-2 py-2.5 px-4 bg-surface-2 border border-ui-border-strong rounded-lg">
+						<span class="text-sm text-ui-subtext">Rating</span>
 						@components.StarRatingInline(meal.ID, meal.UserRating, meal.AverageRating, meal.RatingCount, basePath)
 					</div>
 					<a
@@ -142,20 +157,20 @@ templ Cook(meal *models.Meal, recipe cooking.Recipe, servings int, basePath stri
 			<button
 				type="button"
 				data-cook-move="-1"
-				class="flex-1 min-h-[3.5rem] rounded-2xl bg-surface-3 font-semibold disabled:opacity-40"
+				class="flex-1 min-h-[3.5rem] rounded-xl bg-surface-3 border border-ui-border font-semibold disabled:opacity-40"
 			>Back</button>
 			if len(recipe.Ingredients) > 0 {
 				<button
 					type="button"
 					aria-haspopup="dialog"
 					data-show-ingredients="all"
-					class="flex-1 min-h-[3.5rem] rounded-2xl bg-surface-3 font-semibold"
+					class="flex-1 min-h-[3.5rem] rounded-xl bg-surface-3 border border-ui-border font-semibold"
 				>Ingredients</button>
 			}
 			<button
 				type="button"
 				data-cook-move="1"
-				class="flex-1 min-h-[3.5rem] rounded-2xl bg-accent text-white font-semibold disabled:opacity-40"
+				class="flex-1 min-h-[3.5rem] rounded-xl bg-accent text-white font-semibold disabled:opacity-40"
 			>Next</button>
 		</div>
 		@ingredientSheet(recipe)
@@ -183,7 +198,7 @@ templ ingredientSheet(recipe cooking.Recipe) {
 							type="checkbox"
 							id={ fmt.Sprintf("cook-ing-%d", i) }
 							data-ingredient-check
-							class="peer tick"
+							class="peer mt-0.5 h-5 w-5 shrink-0 rounded accent-accent"
 						/>
 						<div class="flex-1 min-w-0 peer-checked:opacity-50">
 							<label for={ fmt.Sprintf("cook-ing-%d", i) } class="block text-base font-semibold">{ ing.Name }</label>

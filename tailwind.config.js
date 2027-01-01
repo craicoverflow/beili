@@ -1,6 +1,4 @@
 /** @type {import('tailwindcss').Config} */
-const rgb = (name) => `rgb(var(${name}) / <alpha-value>)`;
-
 module.exports = {
   darkMode: 'media',
   content: [
@@ -8,6 +6,14 @@ module.exports = {
     './internal/templates/**/*_templ.go',
     './internal/templates/meals/cook.go',
     './static/app.js',
+  ],
+  // Class names built dynamically by inline <script> (chip builder, toasts, etc.)
+  // never appear as literal strings in .templ source, so they must be safelisted.
+  safelist: [
+    'bg-orange-100', 'dark:bg-orange-950/30', 'border-orange-300/50',
+    'bg-red-900', 'border-red-700', 'text-red-100',
+    'bg-red-950/40', 'border-red-800', 'text-red-400', 'text-red-300', 'border-red-900/50',
+    'text-green-500',
   ],
   theme: {
     extend: {
@@ -22,22 +28,8 @@ module.exports = {
         'ui-border': 'var(--ui-border)',
         'ui-border-medium': 'var(--ui-border-medium)',
         'ui-border-strong': 'var(--ui-border-strong)',
-        // accent is a fill that white text is readable on. Accent-coloured text
-        // needs its own shade (see textColor), or it is too dark in dark mode.
-        accent: rgb('--accent'),
-        'accent-hover': rgb('--accent-hover'),
-        good: 'var(--good)',
-        bad: 'var(--bad)',
-        star: 'var(--star)',
-      },
-      textColor: { accent: rgb('--accent-ink') },
-      fontFamily: {
-        // SF Rounded on Apple devices, the system font elsewhere.
-        display: ['ui-rounded', '"SF Pro Rounded"', 'system-ui', 'Roboto', '"Segoe UI"', 'sans-serif'],
-      },
-      boxShadow: {
-        card: 'var(--shadow-card)',
-        float: 'var(--shadow-float)',
+        accent: '#f97316',
+        'accent-hover': '#ea6c0a',
       },
     },
   },

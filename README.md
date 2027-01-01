@@ -8,7 +8,6 @@ A family meal database and weekly meal planner — runs as a Home Assistant addo
 - Multiple source types per meal: URL, book page, YouTube, or freeform notes
 - Auto-fill form fields by pasting a recipe URL (schema.org/Recipe scraping)
 - Import a full meal directly from a recipe URL in one click
-- Save a recipe by sharing it from another app on Android or iPhone
 - Recipe images scraped from og:image / twitter:card meta tags
 - Full-text search across name, description, cuisine, and ingredients
 - Filter by meal type and star rating
@@ -80,22 +79,6 @@ make clean              # remove bin/ and generated *_templ.go files
 ```
 
 ---
-
-## Sharing recipes from a phone
-
-Share a recipe page from any app and Béilí saves it: name, photo, ingredients and
-method. **More → Save recipes from other apps** has the steps for each phone.
-
-- **Android:** install Béilí from Chrome and it appears in the share menu (the
-  manifest's `share_target`). If it was installed before this was added, remove
-  it and install it again.
-- **iPhone:** Safari does not let web apps into the share menu, so you make a
-  one-action shortcut that opens `https://<your Béilí address>/share?url=`
-  followed by the Shortcut Input.
-
-Both open `/share`, which imports straight away when the phone opened it, and
-asks first when another website did. A link that was already imported opens the
-recipe you have. Your normal login still applies.
 
 ## Import bookmarklet
 

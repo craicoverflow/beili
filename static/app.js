@@ -1,5 +1,4 @@
-// Page behaviour: sheets, sharing and import, search, text size, keeping the
-// screen on, and Cook Mode.
+// Behaviour for recipe pages: text size, keeping the screen on, and Cook Mode.
 //
 // Everything is delegated from document and looks elements up when it runs.
 // htmx inserts a page's nodes one at a time, so a script inside the page runs
@@ -18,216 +17,15 @@
     },
   };
 
-  // toast shows a message, with a button if action is given.
-  function toast(message, action) {
+  function toast(message) {
     const host = document.getElementById("notifications");
     if (!host) return;
     const el = document.createElement("div");
-    el.className = "toast";
+    el.className = "bg-surface-2 border border-ui-border text-ui-text px-4 py-3 rounded-lg text-sm shadow-lg max-w-sm";
     el.setAttribute("role", "status");
-    const text = document.createElement("span");
-    text.className = "flex-1 min-w-0";
-    text.textContent = message;
-    el.append(text);
-    if (action) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "-my-2 -mr-2 min-h-[2.75rem] px-3 text-accent font-semibold shrink-0";
-      b.textContent = action.label;
-      b.addEventListener("click", () => {
-        el.remove();
-        action.run();
-      });
-      el.append(b);
-    }
+    el.textContent = message;
     host.appendChild(el);
     setTimeout(() => el.remove(), 6000);
-  }
-
-  document.addEventListener("htmx:responseError", () => toast("Something went wrong. Please try again."));
-  document.addEventListener("htmx:sendError", () => toast("Can't reach Béilí. Check your connection and try again."));
-  // Sent by the server with HX-Trigger.
-  document.addEventListener("beili:toast", (e) => toast(e.detail.value));
-
-  // Photos are linked from recipe sites, which move or block them. Error events
-  // do not bubble, hence the capture.
-  document.addEventListener("error", (e) => {
-    if (e.target instanceof HTMLImageElement) e.target.dataset.broken = "";
-  }, true);
-
-  // --- Sheets ---
-  //
-  // <dialog class="sheet"> opened by [data-open-sheet=id], or as soon as it
-  // arrives from the server if it has data-open-now (it is then removed on
-  // closing). [data-close-sheet], the backdrop, or following a link closes it.
-
-  function openSheet(dialog) {
-    if (!dialog || dialog.open) return;
-    dialog.showModal();
-    // Otherwise the first item is focused, which looks like it is selected.
-    if (!dialog.querySelector("[autofocus]")) {
-      dialog.tabIndex = -1;
-      dialog.focus();
-    }
-  }
-
-  function openArrivedSheets() {
-    all("dialog[data-open-now]:not([open])").forEach((d) => {
-      openSheet(d);
-      // Worth it with a keyboard; on a phone it would cover the list.
-      const search = d.querySelector('input[type="search"]');
-      if (search && matchMedia("(hover: hover)").matches) search.focus();
-    });
-  }
-
-  document.addEventListener("click", (e) => {
-    if (!(e.target instanceof Element)) return;
-    const opener = e.target.closest("[data-open-sheet]");
-    if (opener) {
-      openSheet(document.getElementById(opener.dataset.openSheet));
-      return;
-    }
-    const sheet = e.target.closest("dialog.sheet");
-    if (sheet && (e.target === sheet || e.target.closest("[data-close-sheet], a[href]"))) sheet.close();
-  });
-  document.addEventListener("close", (e) => {
-    if (e.target instanceof HTMLDialogElement && e.target.hasAttribute("data-open-now")) e.target.remove();
-  }, true);
-  // htmx saves the page to restore on Back, which must not include open sheets.
-  document.addEventListener("htmx:beforeHistorySave", () => {
-    all("dialog.sheet[open]").forEach((d) => d.close());
-  });
-
-  // --- Links in and out ---
-
-  async function copyText(text, done) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(done);
-    } catch (_) {
-      toast("Couldn't copy. Press and hold the text instead.");
-    }
-  }
-
-  async function shareRecipe(button) {
-    const url = location.origin + (button.dataset.shareRecipe || location.pathname);
-    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
-      try {
-        await navigator.share({ title: button.dataset.shareTitle, url });
-        return;
-      } catch (e) {
-        if (e.name === "AbortError") return; // closed the share menu
-      }
-    }
-    copyText(url, "Link copied");
-  }
-
-  // The address other apps send recipes to, as this device reaches the app.
-  function fillShareAddress() {
-    all("[data-share-address]").forEach((el) => {
-      el.textContent = location.origin + el.dataset.shareAddress;
-    });
-  }
-
-  let lastImport = "";
-  function importFrom(field, again) {
-    const url = field.value.trim();
-    if (!url || !field.checkValidity() || (url === lastImport && !again)) return;
-    lastImport = url;
-    htmx.trigger(field, "import");
-  }
-
-  async function pasteLink(button) {
-    const field = document.getElementById(button.dataset.pasteInto);
-    let text = "";
-    try {
-      text = await navigator.clipboard.readText();
-    } catch (_) { /* refused, or not supported */ }
-    const link = text.match(/https?:\/\/\S+/);
-    if (!link) {
-      field.focus();
-      if (text) toast("There's no link on the clipboard.");
-      return;
-    }
-    field.value = link[0];
-    if (field.id === "import_url") importFrom(field, true);
-    else field.form.requestSubmit();
-  }
-
-  // ?import_url=… (used by the bookmarklet and for videos) fills in the field.
-  function importFromAddress() {
-    if (document.readyState !== "complete") { // htmx is not listening yet
-      window.addEventListener("load", importFromAddress, { once: true });
-      return;
-    }
-    const field = document.getElementById("import_url");
-    const url = new URLSearchParams(location.search).get("import_url");
-    if (!field || field.value || !url || url === lastImport) return;
-    field.value = url;
-    importFrom(field);
-  }
-
-  document.addEventListener("change", (e) => {
-    if (e.target.id === "import_url") importFrom(e.target);
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" || e.target.id !== "import_url") return;
-    e.preventDefault(); // would save the empty form
-    importFrom(e.target, true);
-    e.target.blur();
-  });
-  document.addEventListener("click", (e) => {
-    if (!(e.target instanceof Element)) return;
-    const hit = (sel) => e.target.closest(sel);
-    let b;
-    if ((b = hit("[data-share-recipe]"))) shareRecipe(b);
-    else if ((b = hit("[data-paste-into]"))) pasteLink(b);
-    else if ((b = hit("[data-copy-from]"))) copyText(document.getElementById(b.dataset.copyFrom).textContent, "Copied");
-    else if (hit("[data-import-now]")) importFrom(document.getElementById("import_url"), true);
-  });
-
-  // --- Steppers ---
-
-  document.addEventListener("click", (e) => {
-    const b = e.target instanceof Element && e.target.closest("[data-step-servings]");
-    if (!b) return;
-    const box = b.closest("[data-servings-stepper]");
-    const input = box.querySelector("input");
-    const n = Math.max(1, (parseInt(input.value, 10) || 4) + Number(b.dataset.stepServings));
-    input.value = String(n);
-    box.querySelector("output").textContent = String(n);
-  });
-
-  // --- Plan ---
-  //
-  // The toast is shown on the tap, not when the request ends: the response
-  // replaces the button, and htmx sends no event from an element that is gone.
-
-  document.addEventListener("click", (e) => {
-    const b = e.target instanceof Element && e.target.closest("[data-remove-planned]");
-    if (!b) return;
-    const d = { ...b.dataset };
-    const undo = d.mealId && {
-      label: "Undo",
-      run() {
-        const values = { date: d.date, meal_type: d.mealType, meal_id: d.mealId, view: d.view };
-        if (d.servings) values.servings = d.servings;
-        if (d.leftover === "true") values.is_leftover = "true";
-        htmx.ajax("POST", d.planUrl, { target: d.cell, swap: "outerHTML", values });
-      },
-    };
-    toast("Removed from plan", undo || undefined);
-  });
-
-  // --- Filters ---
-
-  // Bring the chosen chip into view in rows that scroll sideways.
-  function revealChosen() {
-    all(".scroll-row").forEach((row) => {
-      const chosen = row.querySelector('[aria-pressed="true"], [aria-current="true"]');
-      if (!chosen || row.scrollWidth <= row.clientWidth) return;
-      row.scrollLeft = chosen.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2;
-    });
   }
 
   // --- Text size ---
@@ -405,7 +203,7 @@
   function timerButton(action, id, text, label) {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "min-h-[2.75rem] px-3 rounded-xl bg-black/10 dark:bg-white/10 font-semibold shrink-0";
+    b.className = "px-3 py-2 rounded-lg bg-black/10 font-semibold shrink-0";
     b.dataset[action] = id;
     b.textContent = text;
     b.setAttribute("aria-label", label);
@@ -462,7 +260,7 @@
       if (!row) return;
       if (row.dataset.done !== String(done)) {
         row.dataset.done = String(done);
-        row.className = "flex items-center gap-2 px-4 py-2 rounded-2xl shadow-float border " +
+        row.className = "flex items-center gap-2 px-4 py-2 rounded-xl shadow-lg border " +
           (done ? "cook-timer-done bg-accent border-accent text-white" : "bg-surface-2 border-ui-border text-ui-text");
         if (done) row.setAttribute("role", "alert"); else row.removeAttribute("role");
       }
@@ -625,25 +423,13 @@
   });
 
   function pageChanged() {
-    openArrivedSheets();
-    revealChosen();
-    fillShareAddress();
-    importFromAddress();
     renderSize();
     initCook();
     if (document.querySelector("[data-keep-awake]")) openingUntil = 0;
     syncAwake();
     renderTimers();
   }
-  document.addEventListener("htmx:afterSettle", (e) => {
-    // Back restores its own scroll position and does not come through here.
-    if (e.detail.target && e.detail.target.id === "main-content") {
-      window.scrollTo(0, 0);
-      const h1 = e.detail.target.querySelector("h1");
-      if (h1) document.title = h1.textContent.trim() + " — Béilí";
-    }
-    pageChanged();
-  });
+  document.addEventListener("htmx:afterSettle", pageChanged);
   document.addEventListener("htmx:historyRestore", pageChanged);
   pageChanged();
 })();

@@ -2,96 +2,212 @@ package layout
 
 import (
 	"github.com/craicoverflow/beili/internal/auth"
-	"github.com/craicoverflow/beili/internal/templates/components"
 	"github.com/craicoverflow/beili/internal/version"
 )
 
-// Nav renders the phone navigation (tab bar and More sheet) and the desktop
-// sidebar. CSS shows one or the other. data-nav names the section a link stands
-// for; the script marks the current one.
 templ Nav(basePath string, user *auth.User, shoppingList bool) {
-	<div class="status-bar md:hidden"></div>
-
-	<div class="tabbar" role="navigation" aria-label="Main">
-		@tab(basePath+"/plan", "plan", "calendar", "Plan")
-		@tab(basePath+"/meals", "meals", "book", "Meals")
-		<a { components.Go(basePath + "/meals/new")... } class="tab" aria-label="Add a meal">
-			<span class="flex h-11 w-14 items-center justify-center rounded-2xl bg-accent text-white">
-				@components.Icon("plus", "h-6 w-6")
-			</span>
+	<!-- Mobile top bar -->
+	<header class="md:hidden fixed top-0 left-0 right-0 z-40 h-14 bg-surface-2 border-b border-ui-border-strong flex items-center gap-3 px-4">
+		<!-- Logo -->
+		<a
+			href={ templ.SafeURL(basePath + "/plan") }
+			hx-get={ basePath + "/plan" }
+			hx-target="#main-content"
+			hx-swap="innerHTML"
+			hx-push-url="true"
+			class="flex items-center gap-1.5 shrink-0"
+		>
+			<span class="text-xl">🍽️</span>
+			<span class="font-semibold text-ui-text">Béilí</span>
 		</a>
-		if shoppingList {
-			@tab(basePath+"/shopping", "shopping", "clipboard", "Shopping")
-		}
-		<button type="button" class="tab" data-nav="more" data-open-sheet="more-sheet" aria-haspopup="dialog">
-			<span class="relative">
-				@components.Icon("more", "h-6 w-6")
-				<span data-more-badge class="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-surface-2"></span>
-			</span>
-			More
+		<!-- Hamburger -->
+		<button
+			onclick="document.getElementById('mobile-drawer').classList.toggle('hidden')"
+			class="shrink-0 p-1.5 text-ui-muted hover:text-ui-text transition-colors"
+			aria-label="Menu"
+		>
+			<svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+				<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+			</svg>
 		</button>
+	</header>
+
+	<!-- Mobile drawer -->
+	<div id="mobile-drawer" class="hidden md:hidden fixed top-14 inset-x-0 bottom-0 z-30 bg-surface-2 border-t border-ui-border-strong flex flex-col overflow-y-auto">
+		<div class="flex-1 px-3 py-4 space-y-1">
+			<a
+				href={ templ.SafeURL(basePath + "/meals") }
+				data-nav="meals"
+				hx-get={ basePath + "/meals" }
+				hx-target="#main-content"
+				hx-swap="innerHTML"
+				hx-push-url="true"
+				class="nav-link flex items-center gap-3 px-3 py-3 rounded-lg text-ui-subtext hover:bg-surface-3 hover:text-ui-text transition-colors text-sm font-medium"
+			>
+				<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/>
+				</svg>
+				Meals
+			</a>
+			<a
+				href={ templ.SafeURL(basePath + "/plan") }
+				data-nav="plan"
+				hx-get={ basePath + "/plan" }
+				hx-target="#main-content"
+				hx-swap="innerHTML"
+				hx-push-url="true"
+				class="nav-link flex items-center gap-3 px-3 py-3 rounded-lg text-ui-subtext hover:bg-surface-3 hover:text-ui-text transition-colors text-sm font-medium"
+			>
+				<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5"/>
+				</svg>
+				Meal Plan
+			</a>
+			if shoppingList {
+				<a
+					href={ templ.SafeURL(basePath + "/shopping") }
+					data-nav="shopping"
+					hx-get={ basePath + "/shopping" }
+					hx-target="#main-content"
+					hx-swap="innerHTML"
+					hx-push-url="true"
+					class="nav-link flex items-center gap-3 px-3 py-3 rounded-lg text-ui-subtext hover:bg-surface-3 hover:text-ui-text transition-colors text-sm font-medium"
+				>
+					<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+						<path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
+					</svg>
+					Shopping List
+				</a>
+			}
+			<!-- Pending link: empty until something awaits review -->
+			<div hx-get={ basePath + "/proposals/count" } hx-trigger="load, proposals-refresh from:body" hx-swap="innerHTML"></div>
+		</div>
+		if user != nil {
+			<div class="px-4 py-3 border-t border-ui-border-strong flex items-center gap-2.5">
+				<div class="h-7 w-7 rounded-full bg-accent flex items-center justify-center text-white text-xs font-semibold shrink-0">
+					if len(user.DisplayName) > 0 {
+						{ string([]rune(user.DisplayName)[:1]) }
+					} else {
+						{ "?" }
+					}
+				</div>
+				<span class="text-sm text-ui-subtext truncate">{ user.DisplayName }</span>
+			</div>
+		}
+		<div class="px-4 py-4 border-t border-ui-border-strong">
+			<a
+				href={ templ.SafeURL(basePath + "/meals/new") }
+				hx-get={ basePath + "/meals/new" }
+				hx-target="#main-content"
+				hx-swap="innerHTML"
+				hx-push-url="true"
+				class="nav-link flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-accent hover:bg-accent-hover text-white text-sm font-semibold rounded-lg transition-colors"
+			>
+				<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+				</svg>
+				Add Meal
+			</a>
+		</div>
 	</div>
 
-	<dialog id="more-sheet" class="sheet" aria-label="More">
-		<div class="sheet-grip"></div>
-		<div class="sheet-foot overflow-y-auto px-3 pt-3">
-			@pendingLoader(basePath)
-			@menuLink(basePath+"/meals/random", "shuffle", "Surprise me")
-			@menuLink(basePath+"/share/setup", "share", "Save recipes from other apps")
-			@menuLink(basePath+"/meals/import", "transfer", "Import or export")
-			<div class="mt-2 flex items-center gap-2.5 border-t border-ui-border-strong px-3 pt-3 text-sm text-ui-muted">
-				if user != nil {
-					@avatar(user)
-				}
-				<span class="ml-auto text-xs">Béilí { version.Version }</span>
-			</div>
+	<!-- Desktop sidebar -->
+	<nav class="hidden md:flex w-60 shrink-0 bg-surface-2 border-r border-ui-border-strong flex-col">
+		<!-- Logo / brand -->
+		<div class="px-5 py-5 border-b border-ui-border-strong">
+			<a
+				href={ templ.SafeURL(basePath + "/plan") }
+				hx-get={ basePath + "/plan" }
+				hx-target="#main-content"
+				hx-swap="innerHTML"
+				hx-push-url="true"
+				class="flex items-center gap-2.5 group"
+			>
+				<span class="text-2xl">🍽️</span>
+				<span class="font-semibold text-ui-text group-hover:text-accent transition-colors">Béilí</span>
+			</a>
 		</div>
-	</dialog>
 
-	<nav aria-label="Main" class="hidden md:flex w-60 shrink-0 sticky top-0 h-screen bg-surface-2 border-r border-ui-border-strong flex-col">
-		<a { components.Go(basePath + "/plan")... } class="flex items-center gap-2.5 px-5 pt-6 pb-4 text-ui-text">
-			<span class="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-white">
-				@components.Icon("bowl", "h-6 w-6")
-			</span>
-			<span class="font-display text-xl font-bold">Béilí</span>
-		</a>
-		<div class="flex-1 overflow-y-auto px-3 py-2 space-y-1">
-			@sideLink(basePath+"/plan", "plan", "calendar", "Meal plan")
-			@sideLink(basePath+"/meals", "meals", "book", "Meals")
+		<!-- Navigation links -->
+		<div class="flex-1 px-3 py-4 space-y-1">
+			<a
+				href={ templ.SafeURL(basePath + "/meals") }
+				data-nav="meals"
+				hx-get={ basePath + "/meals" }
+				hx-target="#main-content"
+				hx-swap="innerHTML"
+				hx-push-url="true"
+				class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-ui-subtext hover:bg-surface-3 hover:text-ui-text transition-colors text-sm font-medium"
+			>
+				<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/>
+				</svg>
+				Meals
+			</a>
+			<a
+				href={ templ.SafeURL(basePath + "/plan") }
+				data-nav="plan"
+				hx-get={ basePath + "/plan" }
+				hx-target="#main-content"
+				hx-swap="innerHTML"
+				hx-push-url="true"
+				class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-ui-subtext hover:bg-surface-3 hover:text-ui-text transition-colors text-sm font-medium"
+			>
+				<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5"/>
+				</svg>
+				Meal Plan
+			</a>
 			if shoppingList {
-				@sideLink(basePath+"/shopping", "shopping", "clipboard", "Shopping list")
+				<a
+					href={ templ.SafeURL(basePath + "/shopping") }
+					data-nav="shopping"
+					hx-get={ basePath + "/shopping" }
+					hx-target="#main-content"
+					hx-swap="innerHTML"
+					hx-push-url="true"
+					class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-ui-subtext hover:bg-surface-3 hover:text-ui-text transition-colors text-sm font-medium"
+				>
+					<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+						<path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
+					</svg>
+					Shopping List
+				</a>
 			}
-			@pendingLoader(basePath)
-			@sideLink(basePath+"/share/setup", "share", "share", "Save from other apps")
-			@sideLink(basePath+"/meals/import", "import", "transfer", "Import or export")
+			<!-- Pending link: empty until something awaits review -->
+			<div hx-get={ basePath + "/proposals/count" } hx-trigger="load, proposals-refresh from:body" hx-swap="innerHTML"></div>
 		</div>
 
 		<script>
 			(function() {
-				function section() {
-					var path = window.location.pathname;
-					if (path.includes('/share')) return 'share';
-					if (path.includes('/meals/import')) return 'import';
-					if (path.includes('/meals') || path.includes('/search')) return 'meals';
-					if (path.includes('/plan')) return 'plan';
-					if (path.includes('/shopping')) return 'shopping';
-					if (path.includes('/proposals')) return 'proposals';
-					return '';
-				}
 				function setActiveNav() {
-					var here = section();
-					document.querySelectorAll('[data-nav]').forEach(function(link) {
+					var path = window.location.pathname;
+					document.querySelectorAll('.nav-link').forEach(function(link) {
 						var section = link.dataset.nav;
-						var active = section === here ||
-							(section === 'more' && (here === 'share' || here === 'import' || here === 'proposals'));
-						if (section === 'proposals') active = here === 'proposals';
-						if (active) link.setAttribute('aria-current', 'page');
-						else link.removeAttribute('aria-current');
+						var active = (section === 'meals' && (path.includes('/meals') || path.includes('/search'))) ||
+						             (section === 'plan'  && path.includes('/plan')) ||
+						             (section === 'shopping' && path.includes('/shopping')) ||
+						             (section === 'proposals' && path.includes('/proposals'));
+						if (active) {
+							link.classList.add('bg-surface-3', 'text-ui-text');
+							link.classList.remove('text-ui-subtext');
+						} else {
+							link.classList.remove('bg-surface-3', 'text-ui-text');
+							link.classList.add('text-ui-subtext');
+						}
 					});
 				}
 				setActiveNav();
 				document.addEventListener('htmx:afterSettle', setActiveNav);
-				document.addEventListener('htmx:historyRestore', setActiveNav);
+
+				// Close mobile drawer on nav link click. Delegated, so it also covers
+				// links HTMX loads later.
+				var drawer = document.getElementById('mobile-drawer');
+				if (drawer) {
+					drawer.addEventListener('click', function(e) {
+						if (e.target.closest('.nav-link')) drawer.classList.add('hidden');
+					});
+				}
 
 				// Proposals arrive while the page is in the background.
 				document.addEventListener('visibilitychange', function() {
@@ -103,53 +219,35 @@ templ Nav(basePath string, user *auth.User, shoppingList bool) {
 		</script>
 
 		if user != nil {
-			<div class="flex items-center gap-2.5 px-5 py-3 text-sm text-ui-subtext">
-				@avatar(user)
+			<!-- Logged-in user -->
+			<div class="px-4 py-3 border-t border-ui-border-strong flex items-center gap-2.5">
+				<div class="h-7 w-7 rounded-full bg-accent flex items-center justify-center text-white text-xs font-semibold shrink-0">
+					if len(user.DisplayName) > 0 {
+						{ string([]rune(user.DisplayName)[:1]) }
+					} else {
+						{ "?" }
+					}
+				</div>
+				<span class="text-sm text-ui-subtext truncate">{ user.DisplayName }</span>
 			</div>
 		}
-		<div class="border-t border-ui-border-strong p-4">
-			<a { components.Go(basePath + "/meals/new")... } class="btn btn-primary w-full">
-				@components.Icon("plus", "h-5 w-5")
-				Add meal
+
+		<!-- Add meal CTA -->
+		<div class="px-4 py-4 border-t border-ui-border-strong">
+			<a
+				href={ templ.SafeURL(basePath + "/meals/new") }
+				hx-get={ basePath + "/meals/new" }
+				hx-target="#main-content"
+				hx-swap="innerHTML"
+				hx-push-url="true"
+				class="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-accent hover:bg-accent-hover text-white text-sm font-semibold rounded-lg transition-colors"
+			>
+				<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+				</svg>
+				Add Meal
 			</a>
 			<p class="mt-3 text-center text-xs text-ui-muted" title="Béilí version">{ version.Version }</p>
 		</div>
 	</nav>
-}
-
-// pendingLoader holds the Pending link: empty until something awaits review.
-templ pendingLoader(basePath string) {
-	<div hx-get={ basePath + "/proposals/count" } hx-trigger="load, proposals-refresh from:body" hx-swap="innerHTML"></div>
-}
-
-templ tab(url string, section string, icon string, label string) {
-	<a { components.Go(url)... } data-nav={ section } class="tab">
-		@components.Icon(icon, "h-6 w-6")
-		{ label }
-	</a>
-}
-
-templ sideLink(url string, section string, icon string, label string) {
-	<a { components.Go(url)... } data-nav={ section } class="nav-link">
-		@components.Icon(icon, "h-5 w-5")
-		{ label }
-	</a>
-}
-
-templ menuLink(url string, icon string, label string) {
-	<a { components.Go(url)... } class="menu-row">
-		@components.Icon(icon, "h-6 w-6 text-ui-muted")
-		{ label }
-	</a>
-}
-
-templ avatar(user *auth.User) {
-	<span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">
-		if len(user.DisplayName) > 0 {
-			{ string([]rune(user.DisplayName)[:1]) }
-		} else {
-			?
-		}
-	</span>
-	<span class="truncate">{ user.DisplayName }</span>
 }

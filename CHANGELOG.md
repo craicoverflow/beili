@@ -2,18 +2,8 @@
 
 ## v1.20.x (current)
 
-- Added: share a recipe from another app and it is saved for you. On Android, Béilí appears in the share menu once installed; on iPhone, a shortcut you make once does the same (More → Save recipes from other apps)
-- Added: a tab bar on phones for Plan, Meals, Add, Shopping and More, instead of the menu button
-- Added: search results update as you type
-- Added: a Paste button for recipe links, and the Share menu for sending a recipe to someone
-- Changed: a new look throughout, in light and dark, with larger touch targets and easier to read text
-- Changed: the plan on phones shows a week strip and seven days, with planned meals as photo cards
-- Changed: recipes open with the photo, the times and "Start cooking"; editing, sharing and deleting are in the ⋯ menu
-- Changed: dialogs open as sheets from the bottom of the screen on phones
-- Fixed: on phones, adding or removing a planned meal did not show until the page was reloaded
-- Fixed: recipes imported from some sites, including BBC Good Food, lacked their photo and servings
-- Fixed: new ingredient and step fields were unreadable in light mode
-- Fixed: iPhone zoomed in whenever a field was tapped
+### v1.20.1
+- Removed: the new look and recipe sharing from v1.20.0, because screens appeared broken in apps that were open during the update
 
 ## v1.19.x
 

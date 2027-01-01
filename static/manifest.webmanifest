@@ -1,53 +1,16 @@
 {
   "name": "Béilí",
   "short_name": "Béilí",
-  "description": "Family recipes, meal plan and shopping list",
+  "description": "Meal planner",
   "id": "../",
   "start_url": "../",
   "scope": "../",
   "display": "standalone",
-  "background_color": "#f6f5f3",
-  "theme_color": "#c83e0c",
+  "background_color": "#18181b",
+  "theme_color": "#f97316",
   "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
-  ],
-  "share_target": {
-    "action": "../share",
-    "method": "GET",
-    "params": {
-      "text": "text",
-      "url": "url"
-    }
-  },
-  "shortcuts": [
-    {
-      "name": "Meal plan",
-      "url": "../plan"
-    },
-    {
-      "name": "Shopping list",
-      "url": "../shopping"
-    },
-    {
-      "name": "Add a meal",
-      "url": "../meals/new"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/craicoverflow/beili/internal/models"
-	"github.com/craicoverflow/beili/internal/templates/components"
 )
 
 // AddToPlanModalData is everything the "add to plan" modal needs.
@@ -17,72 +16,133 @@ type AddToPlanModalData struct {
 }
 
 templ AddToPlanModal(d AddToPlanModalData) {
-	<dialog id="add-to-plan-modal" class="sheet" data-open-now aria-labelledby="add-to-plan-title">
-		<div class="sheet-grip"></div>
-		<div class="flex items-start justify-between gap-3 px-5 pb-3 pt-3">
-			<div class="min-w-0">
-				<h2 id="add-to-plan-title" tabindex="-1" autofocus class="section-title outline-none">Add to meal plan</h2>
-				<p class="truncate text-sm text-ui-muted">{ d.MealName }</p>
+	<dialog
+		id="add-to-plan-modal"
+		class="fixed inset-0 z-50 m-auto w-full max-w-sm bg-surface-2 border border-ui-border rounded-xl shadow-2xl p-0 backdrop:bg-black/60"
+		open
+	>
+		<div class="flex items-center justify-between px-5 py-4 border-b border-ui-border-strong">
+			<div>
+				<h2 class="text-base font-semibold text-ui-text">Add to meal plan</h2>
+				<p class="text-xs text-ui-muted mt-0.5 truncate max-w-[220px]">{ d.MealName }</p>
 			</div>
-			<button type="button" class="icon-btn -mr-2 -mt-1" data-close-sheet aria-label="Close">
-				@components.Icon("close", "h-5 w-5")
+			<button
+				class="text-ui-muted hover:text-ui-subtext transition-colors"
+				onclick="document.getElementById('add-to-plan-modal').remove()"
+				aria-label="Close"
+			>
+				<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+				</svg>
 			</button>
 		</div>
+
 		<form
 			hx-post={ d.BasePath + "/plan" }
-			hx-vals={ `{"notify": "true"}` }
 			hx-swap="none"
-			hx-on--after-request="if(event.detail.successful) this.closest('dialog').close()"
-			class="sheet-foot space-y-5 overflow-y-auto px-5"
+			hx-on--after-request="if(event.detail.successful){ document.getElementById('add-to-plan-modal').remove(); var t=document.getElementById('add-to-plan-toast'); if(t){ t.classList.remove('hidden'); setTimeout(function(){ t.classList.add('hidden'); }, 3000); } }"
+			class="px-5 py-4 space-y-4"
 		>
 			<input type="hidden" name="meal_id" value={ d.MealID }/>
-			<div>
-				<label class="field-label" for="atp-date">Date</label>
-				<input id="atp-date" type="date" name="date" value={ d.Today } required class="field"/>
+
+			<div class="space-y-1.5">
+				<label class="text-xs font-medium text-ui-subtext" for="atp-date">Date</label>
+				<input
+					id="atp-date"
+					type="date"
+					name="date"
+					value={ d.Today }
+					required
+					class="w-full px-3 py-2 bg-surface-3 border border-ui-border rounded-lg text-sm text-ui-text focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+				/>
 			</div>
-			<fieldset>
-				<legend class="field-label">Meal</legend>
-				<div class="flex flex-wrap gap-2">
-					for _, mt := range models.AllMealTypes {
+
+			<div class="space-y-1.5">
+				<label class="text-xs font-medium text-ui-subtext" for="atp-meal-type">Meal type</label>
+				<select
+					id="atp-meal-type"
+					name="meal_type"
+					required
+					class="w-full px-3 py-2 bg-surface-3 border border-ui-border rounded-lg text-sm text-ui-text focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+				>
+					<option value={ string(models.MealTypeBreakfast) }>{ models.MealTypeBreakfast.Label() }</option>
+					<option value={ string(models.MealTypeLunch) }>{ models.MealTypeLunch.Label() }</option>
+					<option value={ string(models.MealTypeDinner) } selected>{ models.MealTypeDinner.Label() }</option>
+					<option value={ string(models.MealTypeSnack) }>{ models.MealTypeSnack.Label() }</option>
+					<option value={ string(models.MealTypeSide) }>{ models.MealTypeSide.Label() }</option>
+					<option value={ string(models.MealTypeOther) }>{ models.MealTypeOther.Label() }</option>
+				</select>
+			</div>
+
+			<div class="flex items-center justify-between">
+				<label class="text-xs font-medium text-ui-subtext">Servings</label>
+				<div class="flex items-center gap-1.5">
+					<button
+						type="button"
+						id="atp-servings-minus"
+						class="w-6 h-6 flex items-center justify-center rounded bg-surface-3 border border-ui-border text-ui-muted hover:text-ui-text hover:border-ui-border-medium transition-colors text-sm leading-none"
+						aria-label="Decrease servings"
+					>−</button>
+					<span id="atp-servings-label" class="text-sm text-ui-text w-6 text-center">{ fmt.Sprintf("%d", d.Servings) }</span>
+					<button
+						type="button"
+						id="atp-servings-plus"
+						class="w-6 h-6 flex items-center justify-center rounded bg-surface-3 border border-ui-border text-ui-muted hover:text-ui-text hover:border-ui-border-medium transition-colors text-sm leading-none"
+						aria-label="Increase servings"
+					>+</button>
+				</div>
+				<input type="hidden" name="servings" id="atp-servings-input" value={ fmt.Sprintf("%d", d.Servings) }/>
+			</div>
+
+			<div class="flex items-center justify-between">
+				<label class="text-xs font-medium text-ui-subtext" for="atp-extra-days">Also add as leftovers for extra days</label>
+				<div class="flex items-center gap-1">
+					for _, n := range []string{"1", "2"} {
 						<label class="relative">
-							<input type="radio" name="meal_type" value={ string(mt) } checked?={ mt == models.MealTypeDinner } class="peer sr-only"/>
-							<span class="chip">{ mt.Label() }</span>
+							<input type="radio" name="extra_days" value={ n } class="sr-only peer"/>
+							<span class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-ui-border bg-surface-3 text-xs text-ui-subtext peer-checked:border-accent peer-checked:bg-accent peer-checked:text-white transition-colors">{ n }</span>
 						</label>
 					}
 				</div>
-			</fieldset>
-			@planOptions(d.Servings)
-			<button type="submit" class="btn btn-primary min-h-[3.25rem] w-full text-base">Add to plan</button>
-		</form>
-	</dialog>
-}
+			</div>
 
-// planOptions are the servings and leftover choices of both sheets. servings is
-// 0 to leave it to the recipe until changed.
-templ planOptions(servings int) {
-	<div class="flex items-center justify-between">
-		<span class="text-sm font-medium text-ui-subtext">Servings</span>
-		<div class="stepper" data-servings-stepper>
-			<button type="button" data-step-servings="-1" aria-label="Decrease servings">−</button>
-			if servings > 0 {
-				<output class="min-w-[2.5rem] text-center text-sm font-semibold">{ fmt.Sprintf("%d", servings) }</output>
-				<input type="hidden" name="servings" value={ fmt.Sprintf("%d", servings) }/>
-			} else {
-				<output class="min-w-[2.5rem] text-center text-sm font-semibold">As recipe</output>
-				<input type="hidden" name="servings" value=""/>
-			}
-			<button type="button" data-step-servings="1" aria-label="Increase servings">+</button>
-		</div>
-	</div>
-	<div role="group" aria-labelledby="leftovers-label" class="flex items-center justify-between gap-3">
-		<span id="leftovers-label" class="text-sm font-medium text-ui-subtext">Leftovers for</span>
-		<div class="flex gap-1.5">
-			for _, o := range []struct{ value, label string }{{"0", "None"}, {"1", "1 day"}, {"2", "2 days"}} {
-				<label class="relative">
-					<input type="radio" name="extra_days" value={ o.value } checked?={ o.value == "0" } class="peer sr-only"/>
-					<span class="chip">{ o.label }</span>
-				</label>
-			}
-		</div>
-	</div>
+<div class="flex items-center justify-end gap-3 pt-1">
+				<button
+					type="button"
+					onclick="document.getElementById('add-to-plan-modal').remove()"
+					class="px-4 py-2 text-sm text-ui-muted hover:text-ui-subtext transition-colors"
+				>Cancel</button>
+				<button
+					type="submit"
+					class="px-4 py-2 bg-accent text-white text-sm rounded-lg hover:opacity-90 transition-opacity"
+				>Add to plan</button>
+			</div>
+		</form>
+
+		<script>
+			(function() {
+				var modal = document.getElementById('add-to-plan-modal');
+				modal.addEventListener('click', function(e) {
+					if (e.target === modal) modal.remove();
+				});
+				document.addEventListener('keydown', function handler(e) {
+					if (e.key === 'Escape') { modal.remove(); document.removeEventListener('keydown', handler); }
+				});
+
+				var label = document.getElementById('atp-servings-label');
+				var input = document.getElementById('atp-servings-input');
+				function setServings(n) {
+					n = Math.max(1, n);
+					label.textContent = String(n);
+					input.value = String(n);
+				}
+				document.getElementById('atp-servings-minus').addEventListener('click', function() {
+					setServings(parseInt(input.value, 10) - 1);
+				});
+				document.getElementById('atp-servings-plus').addEventListener('click', function() {
+					setServings(parseInt(input.value, 10) + 1);
+				});
+			})();
+		</script>
+	</dialog>
 }
